@@ -1,6 +1,7 @@
 󰀘 Prefix          C-a remapped from C-b (caps lock → ctrl)
 󰖯 Windows         c new window • _ re-number windows • | split horizontal • - split vertical
-󰖯 Window Nav      1-9 jump to window • C-S-Left/Right swap window position
+󰖯 Clipboard File  e open copied file[:line[:column]] in a new editor window
+󰖯 Window Nav      Tab last window • 1-9 jump to window • C-S-Left/Right swap window position
 󰝘 Panes           h/j/k/l vim-style pane switch • z toggle pane zoom
 󰆍 Sessions        S bare session (name only) • N dir → name → commands (hotkey/tab=toggle, enter=confirm)
 󰆍 Ref View        session-ref.sh [name] in new terminal — grouped view, auto-kills on detach

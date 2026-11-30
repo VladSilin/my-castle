@@ -8,6 +8,7 @@ Custom tmux configuration with agent-aware navigation and status indicators.
 - **fzf** — fuzzy finder for session/window/pane navigation
 - **bash** — scripts use bash-specific features (`source`, arrays)
 - **jq** — used by agent status line hooks in `~/.claude/settings.json`
+- **python3** — clipboard dedent and clipboard file opener
 
 ## Agent integration
 
@@ -99,6 +100,8 @@ but is presence-only — no `⧑` icon, never shows as awaiting, never a
 |---------|--------|--------|
 | `C-a s` | Fuzzy session switcher (ctrl-x=kill, single-char acceleration) | `scripts/session-switch.sh` |
 | `C-a w` | Fuzzy cross-session window switcher | inline |
+| `C-a Tab` | Switch to the previous window in the current session | inline |
+| `C-a e` | Open clipboard file in a new editor window | `scripts/clipboard-edit.py` |
 | `C-a S` | Quick bare session (name prompt, dir=$HOME) | inline |
 | `C-a N` | New session with pre-configured windows (dir → name → commands) | `scripts/session-create.sh` |
 | `C-a C` | Spawn new agent window (pick agent → dir → name) | `scripts/agent-spawn.sh` |
@@ -110,6 +113,32 @@ but is presence-only — no `⧑` icon, never shows as awaiting, never a
 | `C-a R` | Restart agent notification watcher | inline |
 
 ## Scripts
+
+### Open a copied file
+
+Copy a path, then press **Ctrl-a e**. The new window uses `$VISUAL`, then
+`$EDITOR`, then `nvim`. Export your preferred editor before starting tmux;
+editor arguments such as `EDITOR='nvim -R'` are supported.
+
+Accepted references include plain or quoted paths (including spaces),
+backtick-wrapped paths, Markdown links, local `file://` URLs, `file.py:42`,
+`file.py:42:7`, `file.py:42-50`, and `file.py#L42-L50`. Vim/Neovim jump to the
+starting line and column; other editors receive the file path only.
+
+Absolute and `~/` paths open directly. Relative paths are checked against the
+active pane's working directory, then each parent up to the Git checkout root
+(including worktrees), with the nearest existing file winning. Outside Git,
+only the pane directory is checked. Errors show a status-line message for seven
+seconds and leave the current pane in place.
+For references to another repository, copy an absolute path or switch to a pane
+in that repository first.
+
+Clipboard reads use `pbpaste` on macOS, `wl-paste` on Wayland, or `xclip` on X11.
+On a headless/SSH host, the fallback is the latest tmux buffer: copy the reference
+with tmux copy mode first. A remote tmux cannot read the local Mac clipboard
+through `pbpaste`.
+
+### Script inventory
 
 All scripts live in `scripts/` and share config via `config.sh` and functions via `lib.sh`.
 
