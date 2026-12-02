@@ -41,6 +41,12 @@ Re-stow (clean up stale symlinks + re-link):
 stow -R -t ~ shell git vim tmux claude
 ```
 
+### tmux plugins
+
+After stowing `tmux`, run `~/.tmux/scripts/install-plugins.sh` to install Resurrect and Continuum. On an already-stowed machine, run the same installer after pulling the config. It skips plugins that are already installed.
+
+If tmux is running, reload with `tmux source-file ~/.tmux.conf`. Continuum saves the tmux layout every 15 minutes while the status line is being refreshed. Save manually with `Ctrl+A`, then `Ctrl+S`, and restore with `Ctrl+A`, then `Ctrl+R`.
+
 ## Gotchas
 
 **`git config --global` breaks the symlink.** Git writes a temp file and renames it, replacing the symlink with a regular file. After using `git config --global`, re-stow:
