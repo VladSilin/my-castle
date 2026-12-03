@@ -156,6 +156,7 @@ All scripts live in `scripts/` and share config via `config.sh` and functions vi
 | `session-create.sh` | Create session: bare (name only) or full (dir → name → multi-select commands) |
 | `session-list-fmt.sh` | Format session list with `[k]` unique-char prefixes for acceleration |
 | `hints.sh` | Display searchable hints popup via fzf |
+| `save-claude-sessions.py` | Resurrect save hook: records `claude --resume <id>` so Claude panes reopen their own conversation |
 | `toggle-track.sh` | Toggle items in a tracking file (used by fzf multi-select) |
 
 ## iTerm2 notes
