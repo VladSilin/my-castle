@@ -55,7 +55,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/sudo-gate.sh"
+            "command": "f=~/.claude/hooks/sudo-gate.sh; [ -x \"$f\" ] || exit 0; exec \"$f\""
           }
         ]
       }
