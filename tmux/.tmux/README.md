@@ -8,91 +8,326 @@ Custom tmux configuration with agent-aware navigation and status indicators.
 - **fzf** — fuzzy finder for session/window/pane navigation
 - **bash** — scripts use bash-specific features (`source`, arrays)
 - **jq** — used by agent status line hooks in `~/.claude/settings.json`
-- **python3** — clipboard dedent and clipboard file opener
+- **python3** — agent status, navigation, and clipboard tools
 
 ## Agent integration
 
-Supports multiple agent CLIs at once (currently [Claude Code](https://claude.ai)
-and [cursor-agent](https://cursor.com/docs/cli)), configured in `scripts/config.sh`:
+The launch pickers offer Claude Code, Codex, and Cursor Agent when their
+binaries are available. Claude and Codex show status in the pill and pane
+pickers. Cursor keeps its launch aliases, window naming, and ordinary
+navigation.
 
-```bash
-AGENTS=("claude" "cursor-agent")
+The monitor uses native hooks when available and reconciles with the
+agent's terminal screen. Claude's existing status line and its `👾`
+marker can supply compatibility evidence. A marker disappearing on its
+own leaves the status uncertain until the screen confirms a dialog.
 
-AGENT_COMM_CLAUDE="claude.exe"   # Claude's process name is unique — native match, no tag needed
+## Shared agent status architecture
 
-SENTINEL="👾"        # character in an agent's status line
-SENTINEL_TAIL=5      # lines from bottom to check
+The shared monitor supports Claude Code and Codex. Cursor Agent, Pi,
+and OpenCode follow after the first rollout.
+
+The domain core owns `Snapshot`, `Observation`, `AttentionEvent`, and
+`reduce(snapshot, observation)`. The reducer returns an updated snapshot
+and any attention events. The monitor owns the ports and calls the reducer.
+Harness payloads, tmux addresses, screen captures, and notification delivery
+stay in the adapters and monitor.
+
+```text
+ ADAPTERS / CONSUMERS           APPLICATION PORTS AND MONITOR       DOMAIN CORE
+ ====================           =============================       ===========
+
+ Claude / Codex / Cursor --+
+ Pi extension -------------+--> UnixSocketIngress
+ OpenCode plugin ----------+            |
+                                        v
+                                ObservationInput.submit
+                                        |
+                                        v
+                               +---------------------+      +---------------------+
+                               | Per-server monitor  |----->| reduce(snapshot,    |
+                               |                     |      |        observation) |
+                               | Validate launches   |      |                     |
+                               | Serialize updates   |<-----| snapshot +          |
+                               | Apply results       |      | attention events    |
+                               +-----------+---------+      +---------------------+
+                                           |
+  Screen / sentinel <--- ReconciliationProbe
+                                           |
+        TmuxAdapter <--- LaunchRegistry ---+
+                    <--- PaneVisibility ---+
+                    <--- StatusProjection -+
+                                           |
+  Desktop notifier <---- AttentionDelivery-+
+  or tmux notifier
+
+  TrackedLauncher --> TmuxAdapter --> pane launch registration
+  Pill / pickers / jump <------------ published tmux snapshots
 ```
 
-### Identification: native match, or mandatory tag
+Arrows into the application show observations being pushed. Arrows to
+adapters show operations the monitor calls. A probe returns observations
+through the same monitor and reducer path as a hook. The Unix socket
+carries submissions from outside the monitor process.
 
-An agent pane is recognized one of two ways:
+The [CLI entry point](scripts/agent-state-cli.py) exposes `launch` and
+`inventory` for shell callers. The [tmux adapter](scripts/agent_state/adapters/tmux_adapter.py)
+implements registration, snapshot, and visibility operations. The CLI wires
+it into the monitor through the port contracts. Run `agent-state-cli.py monitor`
+inside tmux to start the standalone monitor, or supply `--socket` for an
+isolated server. The `submit` command accepts a normalized v1 JSON observation
+on standard input and sends it to the monitor.
 
-- **Native match** — the agent's OS process name (`pane_current_command`) is
-  already unique, e.g. Claude's Electron binary (`claude.exe`). No tagging
-  needed; ad-hoc launches (just typing `claude`, no popup, no wrapper) work
-  the same as always.
-- **Tag match** — for agents whose process name is ambiguous (node/python,
-  shared by many other tools — cursor-agent shows up as plain `node`), the
-  pane must be tagged with a `@agent` tmux user option. This is set by a
-  `.zshrc` wrapper function (see `shell/.zshrc`'s `cursor-agent()`) on
-  launch and cleared on exit. There's deliberately no attempt to guess an
-  ambiguous pane's agent from process name or argv — if it's not tagged, it's
-  not recognized.
+```python
+# The application implements this inbound port.
+class ObservationInput(Protocol):
+    def submit(self, message: ObservationEnvelope) -> None: ...
 
-`scripts/lib.sh`'s `is_agent_pane` implements this check; `list_agent_panes`
-and `count_agent_panes` use it.
 
-A pane running an ambiguous agent without its tag (new shell, bash instead
-of zsh, dotfiles not sourced, launched some other way that skips the
-wrapper) is simply not recognized as an agent pane — no `⧑` icon, doesn't
-count toward `C-a >` jump targets — until it's tagged, either by
-relaunching through the wrapper or manually:
-`tmux set-option -p @agent cursor-agent`.
+class LaunchRegistry(Protocol):
+    def register(self, launch: LaunchRegistration) -> bool: ...
+    def list_live(self) -> Sequence[LaunchRegistration]: ...
+    def retire(self, launch: LaunchKey) -> bool: ...
 
-An earlier version of this tried to warn about exactly this case by
-comparing `pgrep -f <pattern>` process counts against tagged-pane counts.
-Dropped: cursor-agent runs its own persistent background helper processes
-(e.g. a `worker-server`) under the same install path, which match any
-reasonable pattern and permanently inflate the count regardless of tagging
-— a wrong, always-on warning is worse than no warning.
 
-### Awaiting detection
+class ReconciliationProbe(Protocol):
+    def sample(self, request: ProbeRequest) -> Sequence[Observation]: ...
 
-An agent's status line (configured in `~/.claude/statusline.sh` for Claude,
-`~/.cursor/statusline.sh` for cursor-agent) embeds a sentinel character (👾).
-When the agent shows a permission prompt, plan confirmation, or other
-blocking dialog, the status line is hidden. Detection checks the last few
-non-empty lines of the pane for the sentinel's **absence**.
 
-This replaces the previous approach of pattern-matching specific prompt strings, and catches all awaiting states without maintenance. The sentinel is shared across agents — `is_awaiting` doesn't need to know which agent it's checking, only that *an* agent pane's status line is expected there.
+class StatusProjection(Protocol):
+    def publish(self, snapshot: PublishedStatus) -> bool: ...
+    def renew_lease(self, server: ServerInstance, generation: str) -> bool: ...
+    def read_all(self) -> Sequence[PaneStatus]: ...
 
-### Status line setup
 
-Each agent must have a status line that includes the sentinel. For Claude Code, this is configured in `~/.claude/settings.json`:
+class PaneVisibility(Protocol):
+    def selected_launches(self) -> Set[LaunchKey]: ...
 
-```json
-"statusLine": { "type": "command", "command": "~/.claude/statusline.sh" }
+
+class AttentionDelivery(Protocol):
+    def notify(self, launch: LaunchKey, event: AttentionEvent) -> None: ...
 ```
 
-cursor-agent's equivalent lives in `~/.cursor/cli-config.json`:
+- The tracked launcher uses `LaunchRegistry` to register a fresh token for
+  its server and pane. `retire()` clears only the matching launch so a late
+  exit cannot erase its replacement.
+- A harness integration can submit observations through `ObservationInput`
+  and use a probe only where it needs one. Codex can submit
+  `CompletionCandidate` on Stop and rely on a screen probe for confirmation.
+  Pi can submit `CompletionConfirmed` from `agent_settled`. Each
+  `ProbeRequest` carries the state revision so the monitor can discard
+  results from captures that began before a newer observation.
+- One `TmuxAdapter` implements the registry, projection, and visibility
+  ports. The projection attaches the launch token and monitor generation
+  to each published snapshot. Reads check the registration and lease so
+  old status cannot put a pane in the attention queue. A pane inventory row
+  includes its launch, current status, and targets for any linked sessions.
+- The monitor uses `PaneVisibility` to acknowledge viewed completions and
+  suppress alerts under the focus policy. `AttentionDelivery` handles
+  eligible alerts after the reducer returns an attention event.
 
-```json
-"statusLine": { "type": "command", "command": "/Users/vsilin/.cursor/statusline.sh" }
+### Claude and Codex launch tracking
+
+The stowed zsh configuration uses the same wrappers for commands typed
+in a pane and commands started by the agent and session pickers. The
+wrappers track interactive launches, including resumes, and pass through
+headless, administrative, and outside-tmux invocations. The Codex wrapper
+also supports machine-specific preflight, model, and approval options.
+
+The launch pickers offer the agent binaries available in their command
+path. Popup launches remain available and run in a separate terminal.
+Pane status follows the program running in the pane behind the popup.
+
+### Setting up agent tracking
+
+Stow the `tmux` package and install tmux, Python 3, fzf, and the agent
+CLIs you use. The tmux config starts the monitor on load and attach.
+The `shell` package loads the launch wrappers in new zsh shells.
+
+If you keep your own `.zshrc`, add this line using the path to your
+checkout. The file defines the `claude` and `codex` shell functions, so
+place it after any definitions you intend those wrappers to replace.
+
+```zsh
+source "$HOME/Programming/my-castle/shell/.zsh/agent-launch.zsh"
 ```
 
-### Adding a new agent
+Codex launches with its normal settings on a fresh machine. To customize
+the wrapper for one checkout, create the ignored file
+`shell/.zsh/agent-launch.local.zsh`. For example:
 
-The identification/tagging pieces above scale to a new agent as config-only
-additions: a name in `AGENTS`, and (if its process name is ambiguous) a
-wrapper function in `.zshrc` that tags it — nothing else required.
+```zsh
+CODEX_PREFLIGHT_HELPER="$HOME/.local/bin/my-codex-preflight.py"
+CODEX_DEFAULT_MODEL="gpt-5"
+CODEX_LAUNCH_ARGS=(--no-alt-screen)
+```
 
-**Awaiting detection does not carry over automatically.** It only works
-because Claude and cursor-agent both happen to hide a scriptable status
-line while blocked. Before wiring in a new agent, confirm it has the same
-property. If it doesn't, the agent still gets identified/tagged/counted,
-but is presence-only — no `⧑` icon, never shows as awaiting, never a
-`C-a >` target — until a per-agent detection strategy is added for it.
+Each setting is optional. A preflight helper receives `launch` followed by
+the Codex executable path. On a machine with a helper configured,
+`CODEX_SKIP_MCP_LOGIN=1 codex` bypasses it for one launch.
+
+From inside tmux, these checks cover the shell and the server:
+
+```zsh
+whence -w _launch_tmux_agent claude codex
+python3 -B ~/.tmux/scripts/agent-state-cli.py doctor
+python3 -B ~/.tmux/scripts/agent-state-cli.py inventory
+```
+
+The first command should identify the wrappers as functions. Run the
+inventory command after launching an agent in another pane to confirm
+registration. If the monitor is active and the agent is absent from the
+inventory, check that the launch went through the wrapper in a foreground
+tmux pane. If Codex exits before opening and reports a missing preflight
+file, provision the helper for gateway use or use the skip setting above.
+The wrapper prints a reason when preflight stops Codex before launch.
+If an interactive pane launch continues without agent status, its warning
+identifies the missing tmux scripts or Python, an unavailable monitor, or
+a registration problem. A monitor warning does not prevent the agent from
+launching.
+Hook setup is optional for screen tracking. See the next section for
+native hook setup.
+
+### Claude and Codex hook setup
+
+The Stow-managed Claude package already includes the status hooks. They
+report only from a tracked launch with the tmux scripts installed. The
+setup command below is available for Codex and for separate Claude
+configurations.
+
+Use the stowed CLI to preview, apply, or inspect the status hook setup.
+
+```sh
+python3 -B ~/.tmux/scripts/agent-state-cli.py setup --dry-run
+python3 -B ~/.tmux/scripts/agent-state-cli.py setup
+python3 -B ~/.tmux/scripts/agent-state-cli.py doctor
+```
+
+Add `--harness claude` or `--harness codex` to select one. Use
+`setup uninstall` to remove this project's hook entries. The setup tool
+uses `CLAUDE_CONFIG_DIR/settings.json` and `CODEX_HOME/hooks.json`, with
+`~/.claude` and `~/.codex` as the respective defaults. Existing settings
+and hooks stay in place. Setup skips linked settings files or linked
+config directories by default, so a Stow-managed checkout stays clean.
+Use `--allow-linked-config` only when you intend to update the link's
+target. Before setup, or while native hooks are unavailable, tracked
+panes use the screen profile when the monitor is running. Launches
+still run if the monitor is unavailable.
+
+Review Codex hooks in `/hooks` when its trust prompt appears. `doctor`
+reports whether the managed entries are configured and whether the
+selected server's monitor has a fresh lease. Run it from inside tmux
+or pass `doctor --socket <path>`. Setup leaves the daily launchers and
+bindings alone.
+
+### Notifications
+
+Config load and client attach ensure one monitor per tmux server.
+`C-a R` restarts that server's monitor. Run `doctor` to check its lease
+and the available hook integrations. From outside tmux, pass
+`--socket <path>` to the status CLI.
+
+On macOS, desktop alerts use Notification Center and stay quiet when
+Ghostty is frontmost. Linux uses `notify-send`. If desktop delivery
+fails, the worker shows a tmux status message. Foreground desktop
+suppression still leaves attention available for panes you have yet to
+visit.
+
+### Pill and navigation
+
+The pill shows the tracked agent total, open blockers (`⧑`), and unseen
+completions (`✓`). It hides empty attention counts and counts a linked
+pane once. A `?` in the pill means the monitor or inventory is unavailable.
+The tracked count remains visible when the inventory can still provide it.
+`C-a >` cycles through blockers and then unseen completions in
+tmux order. Selecting a completed pane clears its mark, and the cycle
+continues from that pane. A linked pane opens in the current session
+when it has a target there. With no target, the jump reports whether
+attention is clear, some statuses are unknown, no agents are tracked,
+or agent status is unavailable.
+
+`C-a m` groups tracked panes by harness and other panes by command.
+`C-a g` keeps window names. Use Alt+Enter in its window picker to see
+all panes across matching windows. Both pickers use `…` for working,
+`○` for ready, `⧑` for blocked, `✓` for unseen completions, and `?`
+for unknown status. Ordinary panes have no status glyph. Picking a pane
+still works when the inventory fails to load. Previewing a pane leaves
+its completion unread until you select it.
+
+### Target file layout
+
+Step 2.3 establishes these boundaries in code.
+
+```text
+scripts/
+  agent-state-cli.py             CLI and dependency wiring
+  agent-navigation.py            Status pill and navigation entry point
+  agent_state/
+    reducer.py                   Pure state transitions and domain types
+    ports.py                     Six Protocols and shared boundary records
+    monitor.py                   Implements ObservationInput and calls outbound ports
+    adapters/
+      tmux_adapter.py            Registry, projection, and pane visibility
+      tmux_navigation.py         Inventory display and selection
+      unix_ingress.py            Socket transport for ObservationInput
+```
+
+The CLI wires concrete adapters into the monitor. The monitor imports
+`ports.py` and `reducer.py`. The adapter modules depend on the port
+contracts. Move shared records such as `LaunchKey` and `PublishedStatus`
+out of the tmux adapter so the monitor and test doubles can share them
+through `ports.py`.
+
+Step 2.3 declares all six interfaces. It implements the observation input
+in the monitor, adds its Unix socket adapter, and moves the existing tmux
+adapter into `adapters/`. Tests use a fake probe and a recording attention
+sink. Harness-specific probes and desktop notification delivery plug in
+during the later adapter and cutover steps.
+
+### Harness adapters
+
+The monitor uses the Codex screen adapter for shared-daemon sessions.
+`agent-state-cli.py hook-config codex` prints hook entries for an isolated
+configuration. Native events require a tracked Codex launch with
+`--no-daemon` and Codex hook trust. The shared app-server daemon can reuse
+the first client's environment, so daemon and remote sessions use the
+screen path. The launcher preserves the selected backend.
+[Codex daemon documentation](https://github.com/openai/codex/blob/main/codex-rs/app-server-daemon/README.md)
+
+`agent-state-cli.py hook-config claude` prints entries for a temporary
+Claude settings file. A prompt starts a logical turn. Later callbacks
+without a turn ID request a screen check, and the screen can confirm
+permission, question, and plan dialogs.
+
+The Claude profile can also use the existing `👾` status-line marker. It
+first verifies the marker below the live editor for that launch and pane
+size. After two trustworthy samples without the marker, an inconclusive
+pane can show `possible_blocker` in the inventory. This hint creates no
+alert or jump target. A verified dialog still reports `blocked`.
+
+Steps 3 and 5 add harness integrations under `agent_state/adapters/`.
+
+```text
+adapters/
+  sentinel_probe.py           Shared sentinel fallback
+  harnesses/
+    claude.py                 Claude Code hook and screen translation
+    codex.py                  Codex hook and screen translation
+    cursor.py                 Cursor Agent hook and screen translation
+    pi/
+      extension.ts            Pi native lifecycle and dialog reporting
+    opencode/
+      plugin.ts               OpenCode native lifecycle and dialog reporting
+      screen_probe.py         OpenCode terminal fallback
+```
+
+Keep harness-specific hook names, payload parsing, and screen signatures
+in the corresponding adapter. Native hooks and extensions submit
+normalized observations through the observation input. Screen probes
+implement the reconciliation port. The sentinel probe can be enabled
+by any harness profile that supports it. Setup puts Pi and OpenCode
+entry points where those tools can load them. Their source stays beside
+the other harness adapters.
 
 ## Key bindings
 
@@ -105,9 +340,9 @@ but is presence-only — no `⧑` icon, never shows as awaiting, never a
 | `C-a S` | Quick bare session (name prompt, dir=$HOME) | inline |
 | `C-a N` | New session with pre-configured windows (dir → name → commands) | `scripts/session-create.sh` |
 | `C-a C` | Spawn new agent window (pick agent → dir → name) | `scripts/agent-spawn.sh` |
-| `C-a m` | Two-step pane finder (pick command → pick pane) | `scripts/pane-picker.sh` |
-| `C-a g` | Session-scoped pane jump | `scripts/session-jump.sh` |
-| `C-a >` | Jump to next agent pane awaiting input | `scripts/agent-jump.sh` |
+| `C-a m` | Two-step pane finder (pick command or harness → pick pane) | `scripts/agent-navigation.py pane` |
+| `C-a g` | Session-scoped pane jump by window name | `scripts/agent-navigation.py session` |
+| `C-a >` | Cycle blockers and unseen completions | `scripts/agent-navigation.py jump` |
 | `C-a ?` | Searchable hints popup | `scripts/hints.sh` |
 | `C-a Space` | Quick Claude popup (pick dir) | inline |
 | `C-a R` | Restart agent notification watcher | inline |
@@ -140,18 +375,14 @@ through `pbpaste`.
 
 ### Script inventory
 
-All scripts live in `scripts/` and share config via `config.sh` and functions via `lib.sh`.
+All scripts live in `scripts/`. Shell scripts share config and picker helpers through `config.sh` and `lib.sh`.
 
 | File | Purpose |
 |------|---------|
-| `config.sh` | Shared constants (agent table, sentinel, colors, icons, polling intervals) |
-| `lib.sh` | Shared functions: `is_awaiting`, `is_agent_pane`, `list_agent_panes`, `count_agent_panes`, `pick_command` |
-| `agent-status.sh` | Tmux status bar pill showing agent count and awaiting count |
-| `agent-jump.sh` | Cycles through awaiting agent panes |
+| `config.sh` | Shell configuration for agent launchers and status refresh |
+| `lib.sh` | Shared shell helpers for command and directory pickers |
+| `agent-navigation.py` | Status pill, attention cycle, and pane and session pickers |
 | `agent-spawn.sh` | Opens a new named agent window (pick agent → dir → name) |
-| `agent-notify.sh` | Background watcher — sends desktop notification on busy→awaiting transition |
-| `pane-picker.sh` | Fuzzy pane finder with ⧑ awaiting indicator |
-| `session-jump.sh` | Session-scoped fuzzy command/pane jump |
 | `session-switch.sh` | Session switcher with single-char acceleration and ctrl-x to kill |
 | `session-create.sh` | Create session: bare (name only) or full (dir → name → multi-select commands) |
 | `session-list-fmt.sh` | Format session list with `[k]` unique-char prefixes for acceleration |

@@ -3,26 +3,25 @@
 # Usage: popup-launch.sh <pane_current_path>
 source "$(dirname "$0")/lib.sh"
 
-LOG=/tmp/popup-launch.log
-echo "--- $(date) ---" >> "$LOG"
-
-CURRENT_DIR="$PWD"
-echo "CURRENT_DIR='$CURRENT_DIR'" >> "$LOG"
-
 # Step 1 — Pick working directory
-dir=$(pick_dir "$CURRENT_DIR")
-rc=$?
-echo "pick_dir rc=$rc dir='$dir'" >> "$LOG"
-[ $rc -ne 0 ] && exit 0
+dir=$(pick_dir "$PWD") || exit 0
 cd "$dir" || exit 1
 
 # Step 2 — Pick command
-cmds=$(printf '%s\n' "${POPUP_CMDS[@]}")
-echo "cmds='$cmds'" >> "$LOG"
-cmd=$(pick_command "Pick command" "$cmds")
-rc=$?
-echo "pick_command rc=$rc cmd='$cmd'" >> "$LOG"
-[ $rc -ne 0 ] && exit 0
+cmds=$({ available_agents; printf '%s\n' "$EDITOR_CMD" "$SHELL_CMD"; })
+cmd=$(pick_command "Pick command" "$cmds") || exit 0
 
-# Step 3 — Launch
-exec $cmd
+# Step 3 — Launch using the same Claude/Codex wrappers as an interactive shell.
+# The popup's own TTY cannot be registered as the pane behind it.
+export PATH="$HOME/.local/bin:$PATH"
+case "$cmd" in
+  claude|codex)
+    exec zsh -fc '
+      rc=${ZDOTDIR:-$HOME}/.zshrc
+      wrappers=${rc:A:h}/.zsh/agent-launch.zsh
+      [[ -r "$wrappers" ]] && source "$wrappers"
+      "$@"
+    ' popup-agent "$cmd"
+    ;;
+  *) exec "$cmd" ;;
+esac

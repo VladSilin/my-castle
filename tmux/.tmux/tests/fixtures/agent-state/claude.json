@@ -1,0 +1,407 @@
+{
+  "harness": "claude",
+  "version": "2.1.332",
+  "tmux_version": "3.7b",
+  "viewport": {
+    "columns": 100,
+    "rows": 28
+  },
+  "scenarios": {
+    "completion": {
+      "events": [
+        {
+          "hook_event_name": "SessionStart",
+          "session_id": "session-1",
+          "source": "startup"
+        },
+        {
+          "hook_event_name": "UserPromptSubmit",
+          "session_id": "session-1"
+        },
+        {
+          "hook_event_name": "Stop",
+          "session_id": "session-1",
+          "stop_hook_active": false
+        }
+      ],
+      "screens": {
+        "startup": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "                                                                                  ● high · /effort",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ Try \"create a util logging.py that…\"",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · ? for shortcuts · ← for agents"
+        ],
+        "completion": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Reply Fixture complete.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "✻ Sautéed for 0s · done [time]",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "                                                                                  ● high · /effort",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · ? for shortcuts · ← for agents"
+        ]
+      }
+    },
+    "cancelled": {
+      "events": [
+        {
+          "hook_event_name": "UserPromptSubmit",
+          "session_id": "session-1"
+        }
+      ],
+      "screens": {
+        "working": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Reply Fixture complete.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "✻ Sautéed for 0s · done [time]",
+          "",
+          "❯ Start the cancellation fixture.",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "✽ Kerfuffling…",
+          "  ⎿  Tip: Start small, ask Claude for a plan, and check its edits",
+          "",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · esc to interrupt"
+        ],
+        "cancelled": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Reply Fixture complete.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "✻ Sautéed for 0s · done [time]",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ Start the cancellation fixture.",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on"
+        ]
+      }
+    },
+    "approval": {
+      "events": [
+        {
+          "hook_event_name": "SessionStart",
+          "session_id": "session-2",
+          "source": "startup"
+        },
+        {
+          "hook_event_name": "UserPromptSubmit",
+          "session_id": "session-2"
+        },
+        {
+          "hook_event_name": "PreToolUse",
+          "session_id": "session-2",
+          "tool_name": "Bash",
+          "tool_use_id": "tool-1"
+        },
+        {
+          "hook_event_name": "PermissionRequest",
+          "session_id": "session-2",
+          "tool_name": "Bash"
+        }
+      ],
+      "screens": {
+        "approval": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Request approval of the fixture command.",
+          "",
+          "⏺ Printing fixture",
+          "  ⎿  $ printf fixture",
+          "",
+          "",
+          "",
+          "",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          " Bash command",
+          " Print fixture",
+          "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+          " printf fixture",
+          "╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌",
+          " Rule Bash from command line arguments says to ask.",
+          " /permissions to update rules",
+          "",
+          " Do you want to proceed?",
+          " ❯ 1. Yes",
+          "   2. No",
+          "",
+          " Esc to cancel · Tab to amend"
+        ],
+        "approval-dismissed": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Request approval of the fixture command.",
+          "",
+          "  Did not run 1 call",
+          "  ⎿  $ printf fixture",
+          "  ⎿  Interrupted · What should Claude do instead?",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · ? for shortcuts · ← for agents"
+        ]
+      }
+    },
+    "continuation": {
+      "events": [
+        {
+          "hook_event_name": "UserPromptSubmit",
+          "session_id": "session-2"
+        },
+        {
+          "hook_event_name": "Stop",
+          "session_id": "session-2",
+          "stop_hook_active": false
+        },
+        {
+          "hook_event_name": "Stop",
+          "session_id": "session-2",
+          "stop_hook_active": true
+        }
+      ],
+      "screens": {
+        "continuing": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Request approval of the fixture command.",
+          "",
+          "  Did not run 1 call",
+          "  ⎿  $ printf fixture",
+          "  ⎿  Interrupted · What should Claude do instead?",
+          "",
+          "❯ Run the continuation fixture.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "⏺ Ran 1 stop hook",
+          "  ⎿  Stop hook reported a problem",
+          "     Complete the second fixture response.",
+          "",
+          "",
+          "✶ Puzzling… (2s · ↓ 10 tokens)",
+          "  ⎿  Tip: Use /theme to change the color theme",
+          "                                                                 stop hook problem · ctrl+o to see",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · esc to interrupt · ← for agents"
+        ],
+        "continued-completion": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Request approval of the fixture command.",
+          "",
+          "  Did not run 1 call",
+          "  ⎿  $ printf fixture",
+          "  ⎿  Interrupted · What should Claude do instead?",
+          "",
+          "❯ Run the continuation fixture.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "⏺ Ran 1 stop hook",
+          "  ⎿  Stop hook reported a problem",
+          "     Complete the second fixture response.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "✻ Churned for 7s · done [time]",
+          "",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · ? for shortcuts"
+        ]
+      }
+    },
+    "error": {
+      "events": [
+        {
+          "hook_event_name": "UserPromptSubmit",
+          "session_id": "session-2"
+        },
+        {
+          "error": "unknown",
+          "hook_event_name": "StopFailure",
+          "session_id": "session-2"
+        }
+      ],
+      "screens": {
+        "api-error": [
+          "",
+          "",
+          "❯ Request approval of the fixture command.",
+          "",
+          "  Did not run 1 call",
+          "  ⎿  $ printf fixture",
+          "  ⎿  Interrupted · What should Claude do instead?",
+          "",
+          "❯ Run the continuation fixture.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "⏺ Ran 1 stop hook",
+          "  ⎿  Stop hook reported a problem",
+          "     Complete the second fixture response.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "✻ Churned for 7s · done [time]",
+          "",
+          "❯ Run the API failure fixture.",
+          "",
+          "⏺ API Error: 400 Fixture error",
+          "",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · ? for shortcuts"
+        ]
+      }
+    },
+    "no-active-hooks": {
+      "events": [],
+      "screens": {
+        "completion-no-hooks": [
+          "",
+          " ▐▛███▛█   Claude Code v2.1.332",
+          "▝▜██████▀  Sonnet 4.6 · API Usage Billing",
+          " ▝▝   ▝▝   /fixture/work",
+          "",
+          "",
+          "❯ Complete a turn with no configured hooks.",
+          "",
+          "⏺ Fixture complete.",
+          "",
+          "✻ Churned for 0s · done [time]",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "",
+          "                                                                                  ● high · /effort",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "❯ ",
+          "────────────────────────────────────────────────────────────────────────────────────────────────────",
+          "  ⏸ manual mode on · ? for shortcuts · ← for agents"
+        ]
+      }
+    }
+  }
+}

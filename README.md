@@ -47,6 +47,11 @@ After stowing `tmux`, run `~/.tmux/scripts/install-plugins.sh` to install Resurr
 
 If tmux is running, reload with `tmux source-file ~/.tmux.conf`. Continuum saves the tmux layout every 15 minutes while the status line is being refreshed. Save manually with `Ctrl+A`, then `Ctrl+S`, and restore with `Ctrl+A`, then `Ctrl+R`.
 
+See the [tmux README](tmux/.tmux/README.md#shared-agent-status-architecture) for the agent status architecture, including the component diagram and adapter interfaces.
+
+For a new machine or an existing `.zshrc`, see
+[setting up agent tracking](tmux/.tmux/README.md#setting-up-agent-tracking).
+
 ## Gotchas
 
 **`git config --global` breaks the symlink.** Git writes a temp file and renames it, replacing the symlink with a regular file. After using `git config --global`, re-stow:
@@ -78,6 +83,10 @@ Skip `shell` (work `.zshrc` will differ) and `claude` (not all settings apply). 
 ```bash
 ln -s ~/Programming/my-castle/claude/.claude/statusline.sh ~/.claude/statusline.sh
 ```
+
+To track Claude and Codex while keeping your work `.zshrc`, load the
+[standalone launch wrappers](tmux/.tmux/README.md#setting-up-agent-tracking).
+Machine-specific Codex defaults can go in the ignored local launcher profile.
 
 ## Not managed here
 

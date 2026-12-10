@@ -2,11 +2,13 @@
 
 Design for generalizing agent-awareness beyond Claude Code — to cursor-agent
 and other CLI agents — without adopting a separate multiplexer (e.g. herdr).
-Not yet implemented.
+This sketch predates the Claude and Codex rollout. See the
+[shared agent status architecture](README.md#shared-agent-status-architecture)
+for the current implementation.
 
 ## Problem
 
-Current setup (`config.sh`/`lib.sh`) hardcodes a single agent:
+The original setup (`config.sh`/`lib.sh`) hardcoded a single agent:
 - Identification via `AGENT_PROC` process-name matching — breaks for
   node-based CLIs like cursor-agent, which tmux just sees as `node` (not
   unique enough to distinguish from any other node process).

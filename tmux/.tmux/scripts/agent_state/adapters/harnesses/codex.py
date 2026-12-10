@@ -1,0 +1,151 @@
+"""Translate Codex CLI hooks and terminal evidence into status observations."""
+
+import json
+import re
+from typing import Callable, Mapping, Optional, Tuple
+
+from ...ports import LaunchKey, ObservationEnvelope, ProbeProfile, Viewport
+from ...reducer import Observation, ObservationKind as Kind
+from ..screen_probe import ScreenProbe
+from ..screen_turns import ScreenReading, ScreenTurnClassifier, fingerprint, prompt_key
+from . import launch_args
+
+
+TURN_EVENTS = {
+    "UserPromptSubmit": Kind.TURN_STARTED,
+    "PermissionRequest": Kind.BLOCKER_CANDIDATE,
+    "Stop": Kind.COMPLETION_CANDIDATE,
+    "Interrupt": Kind.TURN_CANCELLED,
+}
+HOOK_EVENTS = ("SessionStart", *TURN_EVENTS)
+ROOT_STARTS = {"startup", "resume", "clear", "fork"}
+
+EDITOR = "› Ask Codex to do anything"
+PERMISSION_TITLE = "Would you like to run the following command?"
+PERMISSION_KEYS = "Press enter to confirm or esc to cancel"
+WORKING = re.compile(r"^[◦•] (?:Working|Reviewing approval request) \(.*esc to interrupt\)$")
+WORKED = re.compile(r"^  Worked for <?\d[\da-z ]* • \S.*$")
+EMBEDDED_ENV = "TMUX_AGENT_CODEX_EMBEDDED"
+
+
+def interactive_launch(arguments):
+    return launch_args.interactive(
+        arguments,
+        excluded_options={"-h", "--help", "-V", "--version"},
+        excluded_commands={"a", "app", "app-server", "apply", "archive", "cloud",
+                           "completion", "debug", "delete", "doctor", "e", "exec",
+                           "exec-server", "features", "help", "login", "logout", "mcp",
+                           "mcp-server", "migrate-nfs-db", "migrate-rollouts", "plugin",
+                           "queue", "remote-control", "review", "sandbox", "unarchive",
+                           "update"},
+        value_options={"-a", "--ask-for-approval", "-c", "--config", "-C", "--cd",
+                       "--enable", "--disable", "--remote", "--remote-auth-token-env",
+                       "-m", "--model", "--local-provider", "-p", "--profile",
+                       "-s", "--sandbox", "--add-dir"},
+        list_options={"-i", "--image"},
+    )
+
+
+def hook_environment(arguments: Tuple[str, ...]) -> Mapping[str, str]:
+    """Opt in only when Codex starts a server that belongs to this TUI."""
+    options = arguments[:arguments.index("--")] if "--" in arguments else arguments
+    if "--no-daemon" in options and not any(
+        arg == "--remote" or arg.startswith("--remote=") for arg in options
+    ):
+        return {EMBEDDED_ENV: "1"}
+    return {}
+
+
+def hook_context_is_local(environment: Mapping[str, str]) -> bool:
+    return environment.get(EMBEDDED_ENV) == "1"
+
+
+def _identifier(value: object) -> Optional[str]:
+    return value if isinstance(value, str) and 0 < len(value) <= 1024 and "\x00" not in value else None
+
+
+def translate_hook(launch: LaunchKey, payload: Mapping[str, object]) -> Optional[ObservationEnvelope]:
+    if payload.get("agent_id") or payload.get("agent_type") or payload.get("is_subagent"):
+        return None
+    event = _identifier(payload.get("hook_event_name"))
+    session = _identifier(payload.get("session_id"))
+    if session is None:
+        return None
+
+    if event == "SessionStart":
+        # Automatic compaction can run in the middle of the same turn.
+        if _identifier(payload.get("source")) in ROOT_STARTS:
+            return ObservationEnvelope(launch, session_id=session, bind_session=True)
+        return None
+
+    turn = _identifier(payload.get("turn_id"))
+    kind = TURN_EVENTS.get(event)
+    if turn is None or kind is None:
+        return None
+    evidence = prompt_key(launch, payload.get("prompt")) if kind == Kind.TURN_STARTED else None
+    return ObservationEnvelope(launch, Observation(kind, turn, turn_evidence_key=evidence), session_id=session)
+
+
+def hook_config(command: str) -> dict:
+    return {"hooks": {
+        event: [{"hooks": [{"type": "command", "command": command, "timeout": 1}]}]
+        for event in HOOK_EVENTS
+    }}
+
+
+def _prompt_region(rows: Tuple[str, ...], launch: LaunchKey) -> Tuple[Optional[str], Tuple[str, ...]]:
+    for index in range(len(rows) - 1, -1, -1):
+        if rows[index].startswith("› ") and rows[index] != EDITOR:
+            return prompt_key(launch, rows[index][2:]), rows[index + 1:]
+    return None, ()
+
+
+def _read(view: Viewport, launch: LaunchKey) -> Optional[ScreenReading]:
+    rows = tuple(row.rstrip() for row in view.rows if row.strip())
+    if not rows:
+        return None
+    if rows[-1].strip() == PERMISSION_KEYS:
+        for index in range(len(rows) - 2, max(-1, len(rows) - 16), -1):
+            if rows[index].strip() == PERMISSION_TITLE:
+                prompt, _ = _prompt_region(rows[:index], launch)
+                # The highlight moves when the user navigates within the same modal.
+                dialog = tuple(row.lstrip(" ›") for row in rows[index:])
+                return ScreenReading("permission", prompt, fingerprint(dialog), reason="permission")
+
+    editor = next((index for index in range(len(rows) - 1, max(-1, len(rows) - 6), -1)
+                   if rows[index] == EDITOR), None)
+    if editor is None or not any("? for shortcuts" in row or "← for agents" in row
+                                 for row in rows[editor + 1:]):
+        return None
+    prompt, region = _prompt_region(rows[:editor], launch)
+    for row in reversed(region):
+        if WORKING.fullmatch(row) or row.startswith(("◦ Running ", "• Running ")):
+            return ScreenReading("working", prompt)
+        if row.startswith("■ Conversation interrupted"):
+            return ScreenReading("cancelled", prompt)
+        if row.startswith("■ ") and _is_error(row[2:]):
+            return ScreenReading("failed", prompt)
+        if WORKED.fullmatch(row):
+            return ScreenReading("complete", prompt)
+        if row == "• Blocked by hook":
+            return ScreenReading("continued", prompt)
+    return ScreenReading("ready", prompt)
+
+
+def _is_error(payload: str) -> bool:
+    if not payload.startswith("{"):
+        return False
+    try:
+        event = json.loads(payload)
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(event, dict) and event.get("type") == "error"
+
+
+class CodexScreenClassifier(ScreenTurnClassifier):
+    def __init__(self):
+        super().__init__(_read)
+
+
+def profile(capture: Callable[[LaunchKey], Optional[Viewport]]) -> ProbeProfile:
+    return ProbeProfile(ScreenProbe(capture, CodexScreenClassifier()), interval_seconds=1)

@@ -21,6 +21,9 @@ vim/.vim/.netrwhist
 # macOS
 .DS_Store
 
+# Machine-specific agent launch options
+/shell/.zsh/agent-launch.local.zsh
+
 # ~/.claude is symlinked as a whole directory (claude/.claude/), so Claude
 # Code's runtime state writes land inside this repo. Ignore everything it
 # generates at runtime; keep only the files the `claude` package manages

@@ -16,6 +16,15 @@
             "command": "mkdir -p /tmp/claude-hooks; id=$(cat | jq -r .session_id); echo \"$(date +%s) SessionStart\" >> /tmp/claude-hooks/${id}.log"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
+          }
+        ]
       }
     ],
     "Notification": [
@@ -38,6 +47,15 @@
             "command": "mkdir -p /tmp/claude-hooks; json=$(cat); id=$(printf '%s' \"$json\" | jq -r .session_id); tool=$(printf '%s' \"$json\" | jq -r .tool_name); echo \"$(date +%s) PermissionRequest:${tool}\" >> /tmp/claude-hooks/${id}.log"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
+          }
+        ]
       }
     ],
     "PreToolUse": [
@@ -58,6 +76,16 @@
             "command": "f=~/.claude/hooks/sudo-gate.sh; [ -x \"$f\" ] || exit 0; exec \"$f\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
+          }
+        ],
+        "matcher": "AskUserQuestion|ExitPlanMode"
       }
     ],
     "PostToolUse": [
@@ -80,6 +108,15 @@
             "command": "mkdir -p /tmp/claude-hooks; id=$(cat | jq -r .session_id); echo \"$(date +%s) UserPromptSubmit\" >> /tmp/claude-hooks/${id}.log"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
+          }
+        ]
       }
     ],
     "Stop": [
@@ -91,6 +128,15 @@
             "command": "mkdir -p /tmp/claude-hooks; json=$(cat); id=$(printf '%s' \"$json\" | jq -r .session_id); reason=$(printf '%s' \"$json\" | jq -r '.stop_hook_reason // \"end\"'); f=/tmp/claude-hooks/${id}.log; echo \"$(date +%s) Stop:${reason}\" >> $f; tail -20 $f > $f.tmp && mv $f.tmp $f"
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -100,6 +146,26 @@
           {
             "type": "command",
             "command": "mkdir -p /tmp/claude-hooks; id=$(cat | jq -r .session_id); echo \"$(date +%s) SessionEnd\" >> /tmp/claude-hooks/${id}.log"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "if [ -n \"${TMUX_AGENT_TOKEN:-}\" ] && [ -r \"$HOME/.tmux/scripts/agent-state-cli.py\" ]; then exec python3 -B \"$HOME/.tmux/scripts/agent-state-cli.py\" hook claude --managed-status-hook; fi",
+            "timeout": 1
           }
         ]
       }

@@ -5,7 +5,9 @@
 source "$(dirname "$0")/lib.sh"
 
 # Step 1 — Pick which agent to spawn
-agent=$(pick_command 'Pick agent:' "$(printf '%s\n' "${AGENTS[@]}")") || exit 0
+agents=$(available_agents)
+[ -n "$agents" ] || exit 0
+agent=$(pick_command 'Pick agent:' "$agents") || exit 0
 
 # Step 2 — Pick working directory
 dir=$(pick_dir "$1") || exit 0

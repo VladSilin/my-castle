@@ -8,7 +8,11 @@ FALLBACK_DIR="${1:-$HOME}"
 # Config
 BASE_DIR="$PROJECT_DIR"
 EXCLUDE="$SHELL_CMD|bash"
-INCLUDE=("${AGENTS[0]}" "shell" "$EDITOR_CMD")  # primary agent only, not every configured agent
+agents=$(available_agents)
+INCLUDE=("shell" "$EDITOR_CMD")
+if [ "${agents%%$'\n'*}" = "${AGENTS[0]}" ]; then
+  INCLUDE=("${AGENTS[0]}" "${INCLUDE[@]}")
+fi
 
 # Step 1 — Pick working directory
 DIR=$(pick_dir "$FALLBACK_DIR") || exit 0
@@ -19,7 +23,12 @@ name=$(printf '' | fzf --reverse --print-query --header "Taken: $taken" | head -
 [ -n "$name" ] || exit 0
 
 # Step 3 — Gather commands from running panes
-commands=$(tmux list-panes -a -F '#{pane_current_command}' | sort -u | grep -vE "^($EXCLUDE)$")
+commands=$(
+  {
+    tmux list-panes -a -F '#{pane_current_command}' | grep -vE "^($EXCLUDE)$"
+    printf '%s\n' "$agents"
+  } | sed '/^$/d' | sort -u
+)
 # Ensure inclusion list items are present
 for cmd in "${INCLUDE[@]}"; do
   echo "$commands" | grep -qx "$cmd" || commands=$(printf '%s\n%s' "$cmd" "$commands")

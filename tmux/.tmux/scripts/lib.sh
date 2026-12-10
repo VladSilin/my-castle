@@ -4,6 +4,17 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/config.sh"
 
+# tmux's server environment can predate the interactive shell's PATH.
+available_agents() {
+  local agent
+  local PATH="$HOME/.local/bin:$PATH"
+  for agent in "${AGENTS[@]}"; do
+    if command -v "$agent" >/dev/null 2>&1; then
+      printf '%s\n' "$agent"
+    fi
+  done
+}
+
 # Pick a working directory via fzf
 # Usage: pick_dir [current_dir]
 # Returns selected path on stdout, exits 1 on cancel
@@ -34,39 +45,6 @@ pick_dir() {
   else
     echo "$dir"
   fi
-}
-
-# Check if a pane is awaiting input (sentinel absent from bottom of pane)
-# Usage: is_awaiting <pane_id>
-is_awaiting() {
-  local pane="$1"
-  ! tmux capture-pane -t "$pane" -p 2>/dev/null | grep -v '^$' | tail -"$SENTINEL_TAIL" | grep -q "$SENTINEL"
-}
-
-# True if the given pane fields identify an agent pane: either a native
-# match (unique process name, e.g. Claude's Electron binary) or a tagged
-# pane (@agent set by a .zshrc wrapper — required for ambiguous process
-# names like node/python). Never guesses from process name alone.
-# Usage: is_agent_pane <pane_current_command> <agent_tag>
-is_agent_pane() {
-  local pcmd="$1" tag="$2"
-  [ "$pcmd" = "$AGENT_COMM_CLAUDE" ] || [ -n "$tag" ]
-}
-
-# List all agent panes as "session:win.pane" (one per line)
-list_agent_panes() {
-  tmux list-panes -a -F '#{session_name}:#{window_index}.#{pane_index} #{pane_current_command} #{@agent}' 2>/dev/null \
-    | while read -r pane pcmd tag; do
-        is_agent_pane "$pcmd" "$tag" && echo "$pane"
-      done
-}
-
-# Count agent panes
-count_agent_panes() {
-  local panes
-  panes=$(list_agent_panes)
-  [ -z "$panes" ] && echo 0 && return
-  echo "$panes" | wc -l | tr -d ' '
 }
 
 # Build fzf command picker from a list of commands
