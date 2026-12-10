@@ -3,7 +3,7 @@
 󰖯 Clipboard File  e open copied file[:line[:column]] in a new editor window
 󰖯 Window Nav      Tab last window • 1-9 jump to window • C-S-Left/Right swap window position
 󰝘 Panes           h/j/k/l vim-style pane switch • z toggle pane zoom
-󰆍 Sessions        S bare session (name only) • N dir → name → commands (hotkey/tab=toggle, enter=confirm)
+󰆍 Sessions        S clean shell here • N start a clean shell or restore the saved layout
 󰆍 Save / Restore  C-s save tmux state • C-r restore saved state • C-v preview latest snapshot
 󰆍 Ref View        session-ref.sh [name] in new terminal — grouped view, auto-kills on detach
 󰆍 Sessions2       s fuzzy session switcher (ctrl-x=kill) • $ rename session

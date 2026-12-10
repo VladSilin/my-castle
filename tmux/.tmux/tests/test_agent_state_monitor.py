@@ -103,6 +103,7 @@ class MonitorTests(unittest.TestCase):
         self.monitor.submit(event(Kind.TURN_STARTED, "turn-1", session="new"))
         self.monitor.submit(event(Kind.COMPLETION_CONFIRMED, "turn-2", session="new"))
         self.assertEqual(self.tmux.published[KEY].phase, Phase.IDLE)
+        self.assertEqual(self.tmux.published[KEY].conversation_id, "new")
         self.assertEqual([item.turn_id for _, item in self.attention.events], ["turn-2"])
 
     def test_restart_publishes_a_quiet_baseline_and_ignores_an_orphan_completion(self):

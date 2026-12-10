@@ -196,6 +196,32 @@ class TmuxAdapterTests(unittest.TestCase):
 
         return self.wait_for(generation_changed)
 
+    def test_resurrect_save_uses_the_current_codex_conversation_on_its_socket(self):
+        launch = self.launch(self.socket, self.tmux, self.pane, "codex")
+        self.start_recording_monitor(self.socket, self.root / "monitor.jsonl")
+        self.wait_for_generation(self.socket)
+        key = launch.key
+        env = dict(
+            os.environ, TMUX_AGENT_CODEX_EMBEDDED="1", TMUX_AGENT_TOKEN=key.token,
+            TMUX_AGENT_PANE=key.pane_id, TMUX_AGENT_SOCKET=key.server.socket_path,
+            TMUX_AGENT_SERVER_PID=str(key.server.pid),
+            TMUX_AGENT_SERVER_STARTED_AT=str(key.server.started_at),
+        )
+        session = "f84c67cb-dd20-4006-ba83-6598439d7dcc"
+        subprocess.run(CLI + ["hook", "codex", "--runtime-dir", self.temp.name],
+                       input=json.dumps({"hook_event_name": "SessionStart",
+                                         "source": "startup", "session_id": session}),
+                       env=env, text=True, check=True, timeout=5)
+        self.wait_for(lambda: self.inventory(self.socket)[0]["status"]["conversation_id"] == session)
+        snapshot = self.root / "resurrect"
+        snapshot.write_text("pane\tmain\t0\t1\t:*\t0\ttest\t:/tmp\t1\tcodex\t:/opt/bin/codex\n")
+        option = "@resurrect-hook-post-save-layout"
+        launcher = shlex.join((sys.executable, "-B", str(SCRIPTS / "save-agent-sessions.py")))
+        self.command(self.socket, "set-option", "-gF", option, launcher + " --socket #{q:socket_path}")
+        hook = self.command(self.socket, "show-options", "-gv", option).stdout.strip()
+        self.command(self.socket, "run-shell", hook + " " + shlex.quote(str(snapshot)))
+        self.assertEqual(snapshot.read_text().split("\t")[-1], f":codex resume {session}\n")
+
     def install_shell_launch_fixture(self, *, configure_codex=True):
         if not shutil.which("zsh") or not Path("/usr/bin/python3").exists():
             self.skipTest("the launch wrappers require zsh and /usr/bin/python3")
@@ -255,8 +281,8 @@ class TmuxAdapterTests(unittest.TestCase):
             '  *"Pick agent:"*) printf "%s\\n" "$options" | grep -E "^(\\[.\\] )?codex$" ;;\n'
             '  *"Pick command"*) printf "%s\\n" "$options" | grep -E "^(\\[.\\] )?claude$" ;;\n'
             '  *"Window name"*) echo tracked-window ;;\n'
-            '  *"Taken:"*) echo tracked-session ;;\n'
-            '  *"enter=confirm"*) : ;;\n'
+            '  *"Start tmux"*) printf "%s\\n" "$options" | grep -x "${TEST_SESSION_MODE:-Clean shell}" ;;\n'
+            '  *"Session name"*) printf "%s\\n" "${TEST_SESSION_NAME-tracked-session}" ;;\n'
             '  *) exit 1 ;;\n'
             "esac\n"
         )
@@ -404,15 +430,6 @@ class TmuxAdapterTests(unittest.TestCase):
         self.assertEqual(self.shell_calls()[0]["cwd"], str(self.root.resolve()))
         self.command(self.socket, "kill-window", "-t", spawned.key.pane_id)
 
-        self.send(self.socket, driver, [str(SCRIPTS / "session-create.sh"), str(self.root)])
-        self.wait_for(lambda: len(self.shell_calls()) == 2, pane=driver)
-        session_agent, = self.tmux.list_live()
-        self.assertEqual(session_agent.harness, "claude")
-        self.assertEqual(self.command(self.socket, "display-message", "-p",
-                                     "-t", session_agent.key.pane_id, "#{session_name}").stdout.strip(),
-                         "tracked-session")
-        self.assertEqual(self.shell_calls()[1]["cwd"], str(self.root.resolve()))
-        self.command(self.socket, "kill-session", "-t", "tracked-session")
         self.command(self.socket, "select-pane", "-t", driver)
 
         self.attach(self.socket, "main")
@@ -423,11 +440,99 @@ class TmuxAdapterTests(unittest.TestCase):
             "tmux", "-S", str(self.socket), "display-popup", "-c", client, "-d", str(self.root), "-E",
             shlex.join(["env", f"PATH={env['PATH']}", str(SCRIPTS / "popup-launch.sh")]),
         ])
-        self.wait_for(lambda: len(self.shell_calls()) == 3)
-        self.assertEqual(self.shell_calls()[2], {
+        self.wait_for(lambda: len(self.shell_calls()) == 2)
+        self.assertEqual(self.shell_calls()[1], {
             "name": "claude", "args": [], "cwd": str(self.root.resolve()), "token": None,
         })
         self.assertEqual(self.tmux.list_live(), ())
+
+    def test_session_startup_can_open_one_clean_shell_with_or_without_a_name(self):
+        self.socket, self.tmux, self.pane = self.start_server("startup-socket")
+        self.install_shell_launch_fixture()
+        project = self.root / "project's dir"
+        project.mkdir()
+        driver = self.command(self.socket, "new-window", "-P", "-F", "#{pane_id}",
+                              "-c", str(project), "-t", "main").stdout.strip()
+        script = str(SCRIPTS / "session-create.sh")
+        for name, arguments in (("quick clean", ["--clean"]), ("picked clean", [])):
+            self.send(self.socket, driver, ["env", f"TEST_SESSION_NAME={name}", script,
+                                           *arguments, str(project)])
+            target = f"={name}"
+            windows = self.wait_for(lambda: self.command(
+                self.socket, "list-windows", "-t", target, "-F", "#{window_id}", check=False,
+            ).stdout.splitlines())
+            self.assertEqual(len(windows), 1)
+            pane_path = self.command(self.socket, "display-message", "-p", "-t", windows[0],
+                                     "#{pane_current_path}").stdout.strip()
+            self.assertEqual(Path(pane_path), project.resolve())
+        self.assertEqual(self.shell_calls(), [])
+        self.assertEqual(self.tmux.list_live(), ())
+        self.send(self.socket, driver, ["env", "TEST_SESSION_NAME=", script, str(project)])
+        automatic = self.wait_for(lambda: [
+            name for name in self.command(self.socket, "list-sessions", "-F", "#{session_name}").stdout.splitlines()
+            if name.isdigit()
+        ])
+        self.assertEqual(len(automatic), 1)
+        windows = self.command(self.socket, "list-windows", "-t", f"={automatic[0]}",
+                               "-F", "#{window_id}").stdout.splitlines()
+        self.assertEqual(len(windows), 1)
+        self.assertEqual(self.shell_calls(), [])
+
+    def test_session_startup_can_restore_a_whole_layout_on_a_cold_server(self):
+        plugin = Path.home() / ".tmux/plugins/tmux-resurrect"
+        if not (plugin / "scripts/restore.sh").is_file():
+            self.skipTest("tmux-resurrect is required for the real restore test")
+        home, bin_dir, project = (self.root / name for name in ("home", "bin", "project"))
+        for path in (home / ".tmux/plugins", home / ".tmux/resurrect", bin_dir, project):
+            path.mkdir(parents=True)
+        (home / ".tmux/plugins/tmux-resurrect").symlink_to(plugin)
+        daily = (SCRIPTS.parents[1] / ".tmux.conf").read_text()
+        allowlist = next(line for line in daily.splitlines() if line.startswith("set -g @resurrect-processes"))
+        (home / ".tmux.conf").write_text(
+            "set -g default-shell /bin/sh\nset -g default-command 'exec /bin/sh'\n" + allowlist + "\n"
+        )
+        picker = bin_dir / "fzf"
+        picker.write_text(
+            '#!/bin/sh\ncat >/dev/null\ncase "$*" in\n'
+            '  *"Pick working directory"*) echo "· current dir" ;;\n'
+            '  *"Start tmux"*) echo "Restore saved layout" ;;\n'
+            '  *"Session name"*) echo ;;\nesac\n'
+        )
+        picker.chmod(0o755)
+        calls = self.root / "restore-calls"
+        for harness in ("claude", "codex"):
+            executable = bin_dir / harness
+            executable.write_text(
+                f'#!/bin/sh\nprintf "%s %s\\n" "{harness}" "$*" >> {shlex.quote(str(calls))}\n'
+            )
+            executable.chmod(0o755)
+        session_id = "f84c67cb-dd20-4006-ba83-6598439d7dcc"
+        (home / ".tmux/resurrect/last").write_text(
+            f"pane\twork\t0\t1\t:*\t0\tclaude\t:{project}\t1\tclaude\t:claude --resume {session_id}\n"
+            f"pane\twork\t1\t0\t:-\t0\tcodex\t:{project}\t1\tcodex\t:codex resume {session_id}\n"
+            "state\twork\twork\n"
+        )
+        env = dict(os.environ, HOME=str(home), SHELL="/bin/sh", TERM="xterm-256color",
+                   TMUX_TMPDIR=str(self.root), PATH=str(bin_dir) + os.pathsep + os.environ["PATH"])
+        env.pop("TMUX", None)
+        env.pop("TMUX_PANE", None)
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        try:
+            self.start_process([str(SCRIPTS / "session-create.sh"), str(project)],
+                               env=env, stdin=slave, stdout=slave, stderr=slave)
+        finally:
+            os.close(slave)
+        socket = self.root / f"tmux-{os.getuid()}" / "default"
+        self.addCleanup(self.command, socket, "kill-server", check=False)
+        def saved_calls():
+            return calls.read_text().splitlines() if calls.exists() else []
+
+        self.wait_for(lambda: len(saved_calls()) == 2)
+        self.assertCountEqual(saved_calls(), [f"claude --resume {session_id}", f"codex resume {session_id}"])
+        self.assertEqual(self.command(socket, "list-sessions", "-F", "#{session_name}").stdout.splitlines(), ["work"])
+        self.assertEqual(self.command(socket, "list-clients", "-F", "#{client_session}").stdout.splitlines(), ["work"])
+        self.assertEqual(len(self.command(socket, "list-windows", "-t", "work").stdout.splitlines()), 2)
 
     def test_attention_and_visits_across_linked_windows_and_two_attached_clients(self):
         launch = self.fake_agent(self.socket, self.tmux, self.pane, "codex")

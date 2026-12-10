@@ -51,6 +51,10 @@ See the [tmux README](tmux/.tmux/README.md#shared-agent-status-architecture) for
 
 For a new machine or an existing `.zshrc`, see
 [setting up agent tracking](tmux/.tmux/README.md#setting-up-agent-tracking).
+To open a clean shell or restore the last saved layout, see
+[starting a tmux session](tmux/.tmux/README.md#starting-a-tmux-session).
+To reopen Claude and Codex conversations with the tmux layout, see
+[restoring agent conversations](tmux/.tmux/README.md#restoring-agent-conversations).
 
 ## Gotchas
 

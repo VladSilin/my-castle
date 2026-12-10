@@ -48,6 +48,7 @@ class PublishedStatus:
     reason: Optional[str] = None
     needs_attention: bool = False
     source: Optional[str] = None
+    conversation_id: Optional[str] = None
 
 
 @dataclass(frozen=True)

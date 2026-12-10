@@ -1,6 +1,6 @@
 # Shared config for tmux scripts
 
-# Agent launch choices. The first entry is the session picker's default agent.
+# Agent launch choices for the launch pickers.
 AGENTS=("claude" "codex" "cursor-agent")
 
 # Tools

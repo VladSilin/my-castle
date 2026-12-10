@@ -220,6 +220,108 @@ selected server's monitor has a fresh lease. Run it from inside tmux
 or pass `doctor --socket <path>`. Setup leaves the daily launchers and
 bindings alone.
 
+### Starting a tmux session
+
+Run bare `tmux` with the stowed zsh wrapper, or press **prefix → N**
+from tmux.
+
+1. Pick a directory. **Current directory** is preselected.
+2. Choose **Clean shell** or **Restore saved layout**. **Clean shell** is
+   preselected and opens one shell in the chosen directory.
+3. Enter a session name or leave it blank. tmux chooses its normal
+   automatic name for a blank clean start.
+
+Press **Enter** three times to start a normal, automatically named shell
+session in the current directory. **Restore saved layout** appears when
+tmux-resurrect is installed. It reopens the last saved workspace,
+including the saved agent conversations. The restored sessions keep
+their saved names and directories. Leave the name blank to land in the
+saved workspace. If you enter a name, tmux selects that session after
+restoring, or opens a named shell in the chosen directory if it is absent
+from the restored layout.
+
+**Prefix → S** opens a clean shell in the current pane's directory and
+only asks for a name. **Prefix → Ctrl-R** restores the saved layout from
+inside tmux.
+
+### Restoring agent conversations
+
+Install tmux-resurrect with `~/.tmux/scripts/install-plugins.sh` and load
+the stowed configuration with `tmux source-file ~/.tmux.conf`. On an
+existing server, restart the agent monitor with **prefix → Shift-R**
+after upgrading from the Claude-only save hook.
+
+Save with **prefix → Ctrl-S** while the agents are running. Resurrect
+records one resume command per recognized pane. Restore the saved layout
+with **prefix → Ctrl-R**. Resurrect launches the saved process when it
+recreates a pane. Panes that are already open keep running.
+
+| Harness | Exact resume | When the conversation ID is unavailable |
+|---------|--------------|------------------------------------------|
+| Claude Code | `claude --resume <id>` uses an ID from the live launch or Claude's local CLI session records. The hook recognizes the executable path and can recognize a version-number executable when the foreground name and a live record agree. | A plain Claude launch becomes `claude --resume` and opens the conversation picker. |
+| Codex | `codex resume <id>` uses the ID reported by hooks from a tracked local launch with `--no-daemon`. | A local interactive launch becomes `codex resume` and opens the picker. This covers shared-daemon launches and sessions with hooks still awaiting trust. |
+
+For exact Codex resume, install the hooks and start Codex from a tracked
+tmux pane.
+
+```sh
+python3 -B ~/.tmux/scripts/agent-state-cli.py setup --harness codex
+codex --no-daemon
+```
+
+Review and approve the managed hooks in Codex with `/hooks`. If
+`SessionStart` ran before approval, relaunch Codex to capture its ID on
+startup. To use the same local backend for future starts and restores,
+add `CODEX_LAUNCH_ARGS+=(--no-daemon)` to the [optional launch profile](#setting-up-agent-tracking).
+
+If a pane opens a picker unexpectedly, check the save hook and monitor
+from inside the relevant tmux server.
+
+```sh
+tmux show-options -gv @resurrect-hook-post-save-layout
+python3 -B ~/.tmux/scripts/agent-state-cli.py doctor --harness codex
+python3 -B ~/.tmux/scripts/agent-state-cli.py inventory
+```
+
+The tmux option should point to `save-agent-sessions.py` and include
+the server's socket. In the inventory, `status.conversation_id` shows
+the ID from the active monitor when available. Claude can still resume
+through its local records when that field is empty. Save again after
+reloading the configuration or establishing a new conversation binding.
+Exact resume requires evidence for that specific pane. For Codex, the
+hook uses the picker instead of `--last`, since several panes can share
+one working directory. Remote and headless Codex commands are excluded
+by the default restore configuration.
+
+#### Adding a resume adapter
+
+[save-agent-sessions.py](scripts/save-agent-sessions.py) joins the saved
+pane coordinates with the current server's live agent registrations and
+conversation IDs. Agent state validates each binding against its live
+launch and monitor lease. The [shared rewrite](scripts/agent_resume/core.py)
+passes the saved command and optional conversation ID to a
+`ResumeAdapter`. The adapter returns an argv tuple for exact resume or
+a picker, or `None` to preserve the saved row. The rewriter handles
+quoting and the Resurrect layout format.
+
+1. Implement the harness's command matching and resume commands in
+   [the resume adapters directory](scripts/agent_resume/adapters/).
+   [Codex](scripts/agent_resume/adapters/codex.py) reuses native
+   hook evidence. [Claude](scripts/agent_resume/adapters/claude.py)
+   also accepts pane-local evidence from process records.
+2. Register the adapter under the agent-state harness name in the save
+   hook. If the harness lacks a conversation binding, add a reliable
+   per-pane source or use its picker. The existing shared binding
+   validator accepts UUIDs. A harness with a different ID format needs
+   validation for that format.
+3. Allow the generated command in [tmux.conf](../.tmux.conf). Scope
+   the match to resume commands so Resurrect cannot replay headless or
+   remote invocations in their place.
+4. Cover exact resume, missing or invalid evidence, and unrelated
+   commands in [the resume tests](tests/test_agent_resume.py). The
+   [tmux integration tests](tests/test_agent_state_tmux.py) also
+   exercise the Codex hook-to-save flow on a disposable server.
+
 ### Notifications
 
 Config load and client attach ensure one monitor per tmux server.
@@ -337,8 +439,8 @@ the other harness adapters.
 | `C-a w` | Fuzzy cross-session window switcher | inline |
 | `C-a Tab` | Switch to the previous window in the current session | inline |
 | `C-a e` | Open clipboard file in a new editor window | `scripts/clipboard-edit.py` |
-| `C-a S` | Quick bare session (name prompt, dir=$HOME) | inline |
-| `C-a N` | New session with pre-configured windows (dir → name → commands) | `scripts/session-create.sh` |
+| `C-a S` | New clean shell in the current pane's directory | `scripts/session-create.sh --clean` |
+| `C-a N` | Start a clean shell or restore the last saved layout | `scripts/session-create.sh` |
 | `C-a C` | Spawn new agent window (pick agent → dir → name) | `scripts/agent-spawn.sh` |
 | `C-a m` | Two-step pane finder (pick command or harness → pick pane) | `scripts/agent-navigation.py pane` |
 | `C-a g` | Session-scoped pane jump by window name | `scripts/agent-navigation.py session` |
@@ -384,11 +486,10 @@ All scripts live in `scripts/`. Shell scripts share config and picker helpers th
 | `agent-navigation.py` | Status pill, attention cycle, and pane and session pickers |
 | `agent-spawn.sh` | Opens a new named agent window (pick agent → dir → name) |
 | `session-switch.sh` | Session switcher with single-char acceleration and ctrl-x to kill |
-| `session-create.sh` | Create session: bare (name only) or full (dir → name → multi-select commands) |
+| `session-create.sh` | Start a clean shell or restore the last saved layout |
 | `session-list-fmt.sh` | Format session list with `[k]` unique-char prefixes for acceleration |
 | `hints.sh` | Display searchable hints popup via fzf |
-| `save-claude-sessions.py` | Resurrect save hook: records `claude --resume <id>` so Claude panes reopen their own conversation |
-| `toggle-track.sh` | Toggle items in a tracking file (used by fzf multi-select) |
+| `save-agent-sessions.py` | Resurrect save hook for reopening Claude and Codex conversations |
 
 ## iTerm2 notes
 

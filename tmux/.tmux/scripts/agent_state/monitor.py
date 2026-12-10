@@ -132,8 +132,9 @@ class Monitor(ObservationInput):
             return
         if message.observation is None:
             return
-        if session:
+        if session and session != tracked.session_id:
             tracked.session_id = session
+            tracked.dirty = True
         self._apply(tracked, (message.observation,), "native")
 
     def probe_request(self, key: LaunchKey) -> Optional[ProbeRequest]:
@@ -222,6 +223,7 @@ class Monitor(ObservationInput):
             tracked.launch.key, snapshot.phase, self.generation,
             reason=snapshot.display_reason,
             needs_attention=snapshot.needs_attention, source=tracked.source,
+            conversation_id=tracked.session_id,
         )
         published = self.projection.publish(status)
         tracked.dirty = not published

@@ -390,7 +390,11 @@ class TmuxAdapter:
         reason, source = data.get("reason"), data.get("source")
         if any(value is not None and not isinstance(value, str) for value in (reason, source)):
             return unknown
-        return PublishedStatus(key, phase, generation, reason, data.get("needs_attention") is True, source)
+        conversation = data.get("conversation_id")
+        return PublishedStatus(
+            key, phase, generation, reason, data.get("needs_attention") is True, source,
+            conversation if isinstance(conversation, str) else None,
+        )
 
     @staticmethod
     def _server_matches(server: ServerInstance) -> str:
