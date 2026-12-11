@@ -51,6 +51,8 @@ See the [tmux README](tmux/.tmux/README.md#shared-agent-status-architecture) for
 
 For a new machine or an existing `.zshrc`, see
 [setting up agent tracking](tmux/.tmux/README.md#setting-up-agent-tracking).
+After pulling the shared monitor onto a machine that was already stowed, see
+[upgrading an existing machine](tmux/.tmux/README.md#upgrading-an-existing-machine).
 To open a clean shell or restore the last saved layout, see
 [starting a tmux session](tmux/.tmux/README.md#starting-a-tmux-session).
 To reopen Claude and Codex conversations with the tmux layout, see

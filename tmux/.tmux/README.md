@@ -185,8 +185,47 @@ If an interactive pane launch continues without agent status, its warning
 identifies the missing tmux scripts or Python, an unavailable monitor, or
 a registration problem. A monitor warning does not prevent the agent from
 launching.
-Hook setup is optional for screen tracking. See the next section for
-native hook setup.
+Hook setup is optional for screen tracking. See
+[Claude and Codex hook setup](#claude-and-codex-hook-setup) for native
+hooks.
+
+### Upgrading an existing machine
+
+A machine that was stowed before the shared monitor needs a few one-time
+steps after pulling. Run them from the checkout.
+
+1. Link the new files, including `~/.zsh`.
+
+   ```sh
+   stow -R -t ~ shell tmux claude
+   ```
+
+   Name only the packages that machine uses.
+
+2. Load the new config in each running tmux server. This also starts the
+   monitor.
+
+   ```sh
+   tmux source-file ~/.tmux.conf
+   ```
+
+3. Stop the old watcher. Its script is gone from the checkout, but a
+   process started before the pull keeps running and sends its own
+   notifications alongside the monitor's.
+
+   ```sh
+   pkill -f agent-notify.sh
+   ```
+
+4. Open new shells, or run `exec zsh` in existing ones, to load the launch
+   wrappers.
+
+5. Relaunch running agents from those shells. An agent started before the
+   upgrade stays out of the inventory until it is relaunched through the
+   wrapper. `claude --resume` and `codex resume` reopen the conversation.
+
+Then run the checks in [setting up agent tracking](#setting-up-agent-tracking).
+`inventory` should list each relaunched agent.
 
 ### Claude and Codex hook setup
 
