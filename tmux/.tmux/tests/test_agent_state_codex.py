@@ -178,6 +178,51 @@ class CodexTests(unittest.TestCase):
         self.assertIs(self.state.phase, Phase.IDLE)
         self.assertFalse(self.state.needs_attention)
 
+    def test_mcp_tool_approval_is_detected_without_a_hook(self):
+        rows = (
+            "› Use the browser fixture.",
+            "  Field 1/1",
+            "  Allow the browser tool?",
+            "  › 1. Allow   Run the tool and continue",
+            "    2. Cancel  Cancel this tool call",
+            "  enter to submit | esc to cancel",
+        )
+        events = self.apply_screen(Viewport(100, rows))
+        self.assertEqual(len(events), 1)
+        self.assertIs(self.state.phase, Phase.BLOCKED)
+        self.assertEqual(self.state.blocker.reason, "permission")
+        moved = (*rows[:3], rows[3].replace("›", " "), rows[4].replace("   ", "  ›", 1), rows[5])
+        self.assertEqual(self.apply_screen(Viewport(100, moved)), [])
+        editor = Viewport(100, (
+            *rows, "› Ask Codex to do anything", "  ← for agents · ? for shortcuts",
+        ))
+        self.assertEqual(self.apply_screen(editor), [])
+        self.assertIs(self.state.phase, Phase.BLOCKED)
+        self.assertEqual(self.apply_screen(editor), [])
+        self.assertIs(self.state.phase, Phase.IDLE)
+
+    def test_permissions_overlay_is_detected_without_a_hook(self):
+        events = self.apply_screen(Viewport(100, (
+            "› Use the browser fixture.",
+            "  Would you like to grant these permissions?",
+            "  Reason: Browser access",
+            "› 1. Yes, grant these permissions for this turn",
+            "  2. No, continue without permissions",
+            "  Press enter to confirm or esc to cancel",
+        )))
+        self.assertEqual(len(events), 1)
+        self.assertIs(self.state.phase, Phase.BLOCKED)
+
+    def test_mcp_question_with_same_footer_is_not_a_permission(self):
+        self.assertEqual(self.apply_screen(Viewport(100, (
+            "  Field 1/1",
+            "  Which tab should I use?",
+            "  › 1. First",
+            "    2. Second",
+            "  enter to submit | esc to cancel",
+        ))), [])
+        self.assertIsNot(self.state.phase, Phase.BLOCKED)
+
     def test_one_editor_frame_between_modal_samples_does_not_realert(self):
         self.hook("approval", "UserPromptSubmit")
         self.hook("approval", "PermissionRequest")

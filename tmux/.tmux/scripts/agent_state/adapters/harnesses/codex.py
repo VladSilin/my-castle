@@ -21,8 +21,14 @@ HOOK_EVENTS = ("SessionStart", *TURN_EVENTS)
 ROOT_STARTS = {"startup", "resume", "clear", "fork"}
 
 EDITOR = "› Ask Codex to do anything"
-PERMISSION_TITLE = "Would you like to run the following command?"
+PERMISSION_TITLES = {
+    "Would you like to run the following command?",
+    "Would you like to grant these permissions?",
+}
 PERMISSION_KEYS = "Press enter to confirm or esc to cancel"
+MCP_APPROVAL_KEYS = "enter to submit | esc to cancel"
+MCP_ALLOW_OPTION = re.compile(r"^1\. Allow(?:\s{2,}|$)")
+MCP_CANCEL_OPTION = re.compile(r"^\d+\. Cancel(?:\s{2,}|$)")
 WORKING = re.compile(r"^[◦•] (?:Working|Reviewing approval request) \(.*esc to interrupt\)$")
 WORKED = re.compile(r"^  Worked for <?\d[\da-z ]* • \S.*$")
 EMBEDDED_ENV = "TMUX_AGENT_CODEX_EMBEDDED"
@@ -100,17 +106,31 @@ def _prompt_region(rows: Tuple[str, ...], launch: LaunchKey) -> Tuple[Optional[s
     return None, ()
 
 
+def _permission_start(rows: Tuple[str, ...]) -> Optional[int]:
+    footer = rows[-1].strip()
+    for index in range(len(rows) - 2, max(-1, len(rows) - 16), -1):
+        header = rows[index].strip()
+        if footer == PERMISSION_KEYS and header in PERMISSION_TITLES:
+            return index
+        if footer == MCP_APPROVAL_KEYS and header == "Field 1/1":
+            options = tuple(row.lstrip(" ›") for row in rows[index + 1:-1])
+            if (any(MCP_ALLOW_OPTION.match(row) for row in options)
+                    and any(MCP_CANCEL_OPTION.match(row) for row in options)):
+                return index
+            break
+    return None
+
+
 def _read(view: Viewport, launch: LaunchKey) -> Optional[ScreenReading]:
     rows = tuple(row.rstrip() for row in view.rows if row.strip())
     if not rows:
         return None
-    if rows[-1].strip() == PERMISSION_KEYS:
-        for index in range(len(rows) - 2, max(-1, len(rows) - 16), -1):
-            if rows[index].strip() == PERMISSION_TITLE:
-                prompt, _ = _prompt_region(rows[:index], launch)
-                # The highlight moves when the user navigates within the same modal.
-                dialog = tuple(row.lstrip(" ›") for row in rows[index:])
-                return ScreenReading("permission", prompt, fingerprint(dialog), reason="permission")
+    permission = _permission_start(rows)
+    if permission is not None:
+        prompt, _ = _prompt_region(rows[:permission], launch)
+        # The highlight moves when the user navigates within the same modal.
+        dialog = tuple(row.lstrip(" ›") for row in rows[permission:])
+        return ScreenReading("permission", prompt, fingerprint(dialog), reason="permission")
 
     editor = next((index for index in range(len(rows) - 1, max(-1, len(rows) - 6), -1)
                    if rows[index] == EDITOR), None)
