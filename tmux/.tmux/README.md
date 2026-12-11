@@ -482,7 +482,7 @@ the other harness adapters.
 | `C-a g` | Session-scoped pane jump by window name | `scripts/agent-navigation.py session` |
 | `C-a >` | Cycle blockers and unseen completions | `scripts/agent-navigation.py jump` |
 | `C-a ?` | Searchable hints popup | `scripts/hints.sh` |
-| `C-a Space` | Quick Claude popup (pick dir) | inline |
+| `C-a Space` | Quick agent or tool popup (pick directory → command) | `scripts/popup-launch.sh` |
 | `C-a R` | Restart agent notification watcher | inline |
 
 ## Scripts

@@ -418,24 +418,30 @@ class TmuxAdapterTests(unittest.TestCase):
         # The stock tmux client parses its implicit socket at the first comma.
         self.socket, self.tmux, self.pane = self.start_server("picker-socket")
         env = self.install_shell_launch_fixture()
+        project = self.root / "project's dir"
+        project.mkdir()
         driver = self.command(self.socket, "split-window", "-P", "-F", "#{pane_id}",
-                              "-c", str(self.root), "-t", self.pane).stdout.strip()
-        self.send(self.socket, driver, [str(SCRIPTS / "agent-spawn.sh"), str(self.root)])
+                              "-c", str(project), "-t", self.pane).stdout.strip()
+        self.attach(self.socket, "main")
+        client = self.wait_for(lambda: self.command(
+            self.socket, "list-clients", "-F", "#{client_name}",
+        ).stdout.strip())
+        binding = self.root / "launch.conf"
+        daily = (SCRIPTS.parents[1] / ".tmux.conf").read_text()
+        binding.write_text(next(line for line in daily.splitlines() if line.startswith("bind C ")) + "\n")
+        self.command(self.socket, "source-file", str(binding))
+        self.command(self.socket, "send-keys", "-c", client, "-K", "C-b", "C")
         self.wait_for(self.shell_calls, pane=driver)
         spawned, = self.tmux.list_live()
         self.assertEqual(spawned.harness, "codex")
         self.assertEqual(self.command(self.socket, "display-message", "-p",
                                      "-t", spawned.key.pane_id, "#{window_name}").stdout.strip(),
                          "tracked-window")
-        self.assertEqual(self.shell_calls()[0]["cwd"], str(self.root.resolve()))
+        self.assertEqual(self.shell_calls()[0]["cwd"], str(project.resolve()))
         self.command(self.socket, "kill-window", "-t", spawned.key.pane_id)
 
         self.command(self.socket, "select-pane", "-t", driver)
 
-        self.attach(self.socket, "main")
-        client = self.wait_for(lambda: self.command(
-            self.socket, "list-clients", "-F", "#{client_name}",
-        ).stdout.strip())
         self.start_process([
             "tmux", "-S", str(self.socket), "display-popup", "-c", client, "-d", str(self.root), "-E",
             shlex.join(["env", f"PATH={env['PATH']}", str(SCRIPTS / "popup-launch.sh")]),

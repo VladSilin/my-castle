@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Open a new window running an agent: pick agent → dir → name
 # Called from tmux bind C via display-popup
-# Usage: agent-spawn.sh <pane_current_path>
+# Usage: agent-spawn.sh [working-directory]
 source "$(dirname "$0")/lib.sh"
 
 # Step 1 — Pick which agent to spawn
@@ -10,7 +10,7 @@ agents=$(available_agents)
 agent=$(pick_command 'Pick agent:' "$agents") || exit 0
 
 # Step 2 — Pick working directory
-dir=$(pick_dir "$1") || exit 0
+dir=$(pick_dir "${1:-$PWD}") || exit 0
 
 # Step 3 — Name prompt (prefilled default, editable via fzf print-query)
 n=$(tmux list-windows -F "#{window_name}" | grep -c "^${agent}")
