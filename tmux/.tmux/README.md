@@ -267,17 +267,14 @@ from tmux.
 1. Pick a directory. **Current directory** is preselected.
 2. Choose **Clean shell** or **Restore saved layout**. **Clean shell** is
    preselected and opens one shell in the chosen directory.
-3. Enter a session name or leave it blank. tmux chooses its normal
-   automatic name for a blank clean start.
+3. For a clean shell, enter a session name or leave it blank for tmux's
+   normal automatic name. A restore skips this step.
 
 Press **Enter** three times to start a normal, automatically named shell
 session in the current directory. **Restore saved layout** appears when
 tmux-resurrect is installed. It reopens the last saved workspace,
 including the saved agent conversations. The restored sessions keep
-their saved names and directories. Leave the name blank to land in the
-saved workspace. If you enter a name, tmux selects that session after
-restoring, or opens a named shell in the chosen directory if it is absent
-from the restored layout.
+their saved names and directories.
 
 **Prefix → S** opens a clean shell in the current pane's directory and
 only asks for a name. **Prefix → Ctrl-R** restores the saved layout from
