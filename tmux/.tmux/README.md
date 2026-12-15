@@ -131,8 +131,10 @@ class AttentionDelivery(Protocol):
 The stowed zsh configuration uses the same wrappers for commands typed
 in a pane and commands started by the agent and session pickers. The
 wrappers track interactive launches, including resumes, and pass through
-headless, administrative, and outside-tmux invocations. The Codex wrapper
-also supports machine-specific preflight, model, and approval options.
+headless, administrative, and outside-tmux invocations. Tracked local
+Codex launches automatically use a pane-local server when the installed
+CLI supports it. The Codex wrapper also supports machine-specific
+preflight, model, and approval options.
 
 The launch pickers offer the agent binaries available in their command
 path. Popup launches remain available and run in a separate terminal.
@@ -297,20 +299,19 @@ recreates a pane. Panes that are already open keep running.
 | Harness | Exact resume | When the conversation ID is unavailable |
 |---------|--------------|------------------------------------------|
 | Claude Code | `claude --resume <id>` uses an ID from the live launch or Claude's local CLI session records. The hook recognizes the executable path and can recognize a version-number executable when the foreground name and a live record agree. | A plain Claude launch becomes `claude --resume` and opens the conversation picker. |
-| Codex | `codex resume <id>` uses the ID reported by hooks from a tracked local launch with `--no-daemon`. | A local interactive launch becomes `codex resume` and opens the picker. This covers shared-daemon launches and sessions with hooks still awaiting trust. |
+| Codex | `codex resume <id>` uses the ID reported by hooks from a tracked local launch. | A local interactive launch becomes `codex resume` and opens the picker. This covers shared-daemon launches and sessions with hooks still awaiting trust. |
 
 For exact Codex resume, install the hooks and start Codex from a tracked
 tmux pane.
 
 ```sh
 python3 -B ~/.tmux/scripts/agent-state-cli.py setup --harness codex
-codex --no-daemon
+codex
 ```
 
 Review and approve the managed hooks in Codex with `/hooks`. If
 `SessionStart` ran before approval, relaunch Codex to capture its ID on
-startup. To use the same local backend for future starts and restores,
-add `CODEX_LAUNCH_ARGS+=(--no-daemon)` to the [optional launch profile](#setting-up-agent-tracking).
+startup.
 
 If a pane opens a picker unexpectedly, check the save hook and monitor
 from inside the relevant tmux server.
@@ -428,10 +429,11 @@ during the later adapter and cutover steps.
 
 The monitor uses the Codex screen adapter for shared-daemon sessions.
 `agent-state-cli.py hook-config codex` prints hook entries for an isolated
-configuration. Native events require a tracked Codex launch with
-`--no-daemon` and Codex hook trust. The shared app-server daemon can reuse
-the first client's environment, so daemon and remote sessions use the
-screen path. The launcher preserves the selected backend.
+configuration. For a tracked local launch, the launcher selects
+`--no-daemon` when the installed CLI supports it. Native events also
+require Codex hook trust. The shared app-server daemon can reuse the
+first client's environment, so older CLI versions and explicitly remote
+sessions use the screen path.
 [Codex daemon documentation](https://github.com/openai/codex/blob/main/codex-rs/app-server-daemon/README.md)
 
 `agent-state-cli.py hook-config claude` prints entries for a temporary

@@ -262,6 +262,10 @@ class TmuxAdapterTests(unittest.TestCase):
             binary.write_text(
                 f"#!{sys.executable}\n"
                 "import json, os, pathlib, sys, time\n"
+                "if sys.argv[1:] == ['--help']:\n"
+                "    if not os.environ.get('TEST_OLD_CODEX'):\n"
+                "        print('      --no-daemon')\n"
+                "    sys.exit(0)\n"
                 "with (pathlib.Path.home() / 'calls').open('a') as log:\n"
                 "    print(json.dumps({'name': pathlib.Path(sys.argv[0]).name, "
                 "'args': sys.argv[1:], 'cwd': os.getcwd(), "
@@ -313,7 +317,7 @@ class TmuxAdapterTests(unittest.TestCase):
         self.assertIsNone(self.inventory(self.socket)[0]["status"]["generation"])
         self.wait_for(self.shell_calls, pane=pane)
         self.assertEqual(self.shell_calls(), [
-            {"name": "codex", "args": ["--no-alt-screen", "resume", "--last", "--model", "review"],
+            {"name": "codex", "args": ["--no-daemon", "--no-alt-screen", "resume", "--last", "--model", "review"],
              "cwd": str(self.root.resolve()), "token": first.key.token},
         ])
         output = self.command(self.socket, "capture-pane", "-p", "-t", pane).stdout
@@ -397,9 +401,21 @@ class TmuxAdapterTests(unittest.TestCase):
         self.send(self.socket, pane, ["codex"])
         self.wait_for(self.shell_calls, pane=pane)
         call, = self.shell_calls()
-        self.assertEqual(call["args"], [])
+        self.assertEqual(call["args"], ["--no-daemon"])
         self.assertTrue(call["token"])
         self.assertFalse((self.root / "preflight").exists())
+
+    def test_zsh_codex_keeps_explicit_backends_and_supports_older_versions(self):
+        self.install_shell_launch_fixture(configure_codex=False)
+        pane = self.command(self.socket, "split-window", "-d", "-P", "-F", "#{pane_id}",
+                            "-t", self.pane).stdout.strip()
+        self.command(self.socket, "send-keys", "-t", pane, "-l",
+                     "export TEST_HOLD=0; codex --remote=unix:///tmp/example; "
+                     "codex --no-daemon; TEST_OLD_CODEX=1 codex")
+        self.command(self.socket, "send-keys", "-t", pane, "Enter")
+        self.wait_for(lambda: len(self.shell_calls()) == 3, pane=pane)
+        self.assertEqual([call["args"] for call in self.shell_calls()],
+                         [["--remote=unix:///tmp/example"], ["--no-daemon"], []])
 
     def test_zsh_launch_warns_and_runs_when_tmux_scripts_are_missing(self):
         self.install_shell_launch_fixture()

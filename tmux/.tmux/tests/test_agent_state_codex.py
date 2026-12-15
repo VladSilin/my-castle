@@ -151,6 +151,57 @@ class CodexTests(unittest.TestCase):
         self.assertEqual(len(self.screen("completion", "completion")), 1)
         self.assertTrue(self.state.unseen_completion)
 
+    def test_screen_only_fast_turns_emit_one_completion_per_new_marker(self):
+        editor = ("› Ask Codex to do anything", "  ← for agents · ? for shortcuts")
+        first = ("› Quick check.", "• First answer.", "  Worked for <1s • 1:04 PM")
+        second = ("› Quick check.", "• Second answer.", "  Worked for <1s • 1:04 PM")
+
+        def view(transcript=(), *, columns=100):
+            return Viewport(columns, transcript + ("",) * (12 - len(transcript)) + editor)
+
+        self.assertEqual(self.apply_screen(view()), [])
+        self.assertEqual(len(self.apply_screen(view(first))), 1)
+        self.assertTrue(self.state.unseen_completion)
+        self.assertEqual(self.apply_screen(view(first)), [])
+        self.assertEqual(len(self.apply_screen(view(first + second))), 1)
+        self.assertEqual(self.apply_screen(view(first)), [])
+        self.assertEqual(self.apply_screen(view(first + second)), [])
+        self.assertEqual(self.apply_screen(view(first + second, columns=110)), [])
+
+    def test_screen_only_existing_completion_is_quiet_until_a_new_one_is_appended(self):
+        editor = ("› Ask Codex to do anything", "  ← for agents · ? for shortcuts")
+        previous = ("› Earlier check.", "• Earlier answer.", "  Worked for 7s • 12:54 PM")
+        new = ("› New check.", "• New answer.", "  Worked for 2s • 1:02 PM")
+        self.assertEqual(self.apply_screen(Viewport(100, previous + ("",) * 3 + editor)), [])
+        self.assertFalse(self.state.unseen_completion)
+        self.assertEqual(len(self.apply_screen(Viewport(100, previous + new + editor))), 1)
+
+    def test_folded_completion_before_the_final_answer_marks_the_active_turn_done(self):
+        editor = ("› Ask Codex to do anything", "  ← for agents · ? for shortcuts")
+        prompt = "› Check the fixture."
+        self.apply_screen(Viewport(100, (prompt, "• Working (5s • esc to interrupt)", *editor)))
+        self.assertIs(self.state.phase, Phase.WORKING)
+        finished = Viewport(100, (
+            prompt, "▸ Worked for 3m 56s • 1:16 PM", "• Final answer.", *editor,
+        ))
+        self.assertEqual(len(self.apply_screen(finished)), 1)
+        self.assertTrue(self.state.unseen_completion)
+        self.assertEqual(self.apply_screen(finished), [])
+
+    def test_folded_completion_can_be_appended_between_polls(self):
+        editor = ("› Ask Codex to do anything", "  ← for agents · ? for shortcuts")
+        earlier = ("› Earlier prompt.", "• Earlier answer.", "  Worked for 40s • 10:37 AM")
+        folded = ("› New prompt.", "▸ Worked for 3m 56s • 1:16 PM", "• Final answer.")
+        expanded = (folded[0], "▾ Worked for 3m 56s • 1:16 PM", "  Tool detail.", folded[2])
+
+        def view(transcript):
+            return Viewport(100, transcript + ("",) * (12 - len(transcript)) + editor)
+
+        self.assertEqual(self.apply_screen(view(earlier)), [])
+        self.assertEqual(len(self.apply_screen(view(earlier + folded))), 1)
+        self.assertEqual(self.apply_screen(view(earlier + expanded)), [])
+        self.assertEqual(self.apply_screen(view(earlier + folded)), [])
+
     def test_interrupt_and_terminal_cancellation_each_stay_quiet(self):
         self.hook("cancelled", "UserPromptSubmit")
         self.screen("cancelled", "working")
@@ -237,8 +288,9 @@ class CodexTests(unittest.TestCase):
         self.assertIs(self.state.phase, Phase.UNKNOWN)
         self.screen("no-active-hooks", "startup-untrusted")
         self.assertIs(self.state.phase, Phase.IDLE)
+        self.assertEqual(len(self.screen("no-active-hooks", "completion-untrusted")), 1)
+        self.assertTrue(self.state.needs_attention)
         self.assertEqual(self.screen("no-active-hooks", "completion-untrusted"), [])
-        self.assertFalse(self.state.needs_attention)
 
         self.screen("cancelled", "working")
         self.assertTrue(self.state.turn_id.startswith("screen-"))

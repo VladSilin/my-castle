@@ -97,6 +97,8 @@ def launch(harness, command, *, if_interactive=False):
                    TMUX_AGENT_SERVER_PID=str(key.server.pid),
                    TMUX_AGENT_SERVER_STARTED_AT=str(key.server.started_at))
         if harness == "codex":
+            if if_interactive:
+                command = codex.tracked_command(tuple(command))
             env.update(codex.hook_environment(tuple(command[1:])))
     try:
         # Keep the same PID, foreground process group, and exit status.

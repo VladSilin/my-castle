@@ -2,6 +2,7 @@
 
 import json
 import re
+import subprocess
 from typing import Callable, Mapping, Optional, Tuple
 
 from ...ports import LaunchKey, ObservationEnvelope, ProbeProfile, Viewport
@@ -30,7 +31,7 @@ MCP_APPROVAL_KEYS = "enter to submit | esc to cancel"
 MCP_ALLOW_OPTION = re.compile(r"^1\. Allow(?:\s{2,}|$)")
 MCP_CANCEL_OPTION = re.compile(r"^\d+\. Cancel(?:\s{2,}|$)")
 WORKING = re.compile(r"^[◦•] (?:Working|Reviewing approval request) \(.*esc to interrupt\)$")
-WORKED = re.compile(r"^  Worked for <?\d[\da-z ]* • \S.*$")
+WORKED = re.compile(r"^(?:  |[▸▾] )(Worked for <?\d[\da-z ]* • \S.*)$")
 EMBEDDED_ENV = "TMUX_AGENT_CODEX_EMBEDDED"
 
 
@@ -52,12 +53,33 @@ def interactive_launch(arguments):
     )
 
 
+def _local_options(arguments: Tuple[str, ...]) -> Optional[Tuple[str, ...]]:
+    options = arguments[:arguments.index("--")] if "--" in arguments else arguments
+    if any(arg == "--remote" or arg.startswith("--remote=") for arg in options):
+        return None
+    return options
+
+
+def tracked_command(command: Tuple[str, ...]) -> Tuple[str, ...]:
+    """Use a pane-local server when this installed Codex supports it."""
+    options = _local_options(command[1:])
+    if options is None or "--no-daemon" in options:
+        return command
+    try:
+        help_text = subprocess.run(
+            (command[0], "--help"), capture_output=True, text=True, errors="replace", timeout=2,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return command
+    if help_text.returncode == 0 and re.search(r"^\s+--no-daemon(?:\s|$)", help_text.stdout, re.MULTILINE):
+        return (command[0], "--no-daemon", *command[1:])
+    return command
+
+
 def hook_environment(arguments: Tuple[str, ...]) -> Mapping[str, str]:
     """Opt in only when Codex starts a server that belongs to this TUI."""
-    options = arguments[:arguments.index("--")] if "--" in arguments else arguments
-    if "--no-daemon" in options and not any(
-        arg == "--remote" or arg.startswith("--remote=") for arg in options
-    ):
+    options = _local_options(arguments)
+    if options is not None and "--no-daemon" in options:
         return {EMBEDDED_ENV: "1"}
     return {}
 
@@ -106,6 +128,19 @@ def _prompt_region(rows: Tuple[str, ...], launch: LaunchKey) -> Tuple[Optional[s
     return None, ()
 
 
+def _completion_markers(rows: Tuple[str, ...]) -> Tuple[str, ...]:
+    """Fingerprint completed transcript blocks in viewport order."""
+    start = None
+    markers = []
+    for index, row in enumerate(rows):
+        if row.startswith("› ") and row != EDITOR:
+            start = index
+        elif start is not None and (worked := WORKED.fullmatch(row)):
+            markers.append(fingerprint((*rows[start:index], worked[1])))
+            start = None
+    return tuple(markers)
+
+
 def _permission_start(rows: Tuple[str, ...]) -> Optional[int]:
     footer = rows[-1].strip()
     for index in range(len(rows) - 2, max(-1, len(rows) - 16), -1):
@@ -137,7 +172,8 @@ def _read(view: Viewport, launch: LaunchKey) -> Optional[ScreenReading]:
     if editor is None or not any("? for shortcuts" in row or "← for agents" in row
                                  for row in rows[editor + 1:]):
         return None
-    prompt, region = _prompt_region(rows[:editor], launch)
+    transcript = rows[:editor]
+    prompt, region = _prompt_region(transcript, launch)
     for row in reversed(region):
         if WORKING.fullmatch(row) or row.startswith(("◦ Running ", "• Running ")):
             return ScreenReading("working", prompt)
@@ -146,7 +182,7 @@ def _read(view: Viewport, launch: LaunchKey) -> Optional[ScreenReading]:
         if row.startswith("■ ") and _is_error(row[2:]):
             return ScreenReading("failed", prompt)
         if WORKED.fullmatch(row):
-            return ScreenReading("complete", prompt)
+            return ScreenReading("complete", prompt, completions=_completion_markers(transcript))
         if row == "• Blocked by hook":
             return ScreenReading("continued", prompt)
     return ScreenReading("ready", prompt)

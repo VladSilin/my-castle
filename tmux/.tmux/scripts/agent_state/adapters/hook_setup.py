@@ -204,7 +204,7 @@ def hook_diagnostics(target: HookTarget) -> List[str]:
     if target.linked:
         lines.append("  Setup skips this linked config unless --allow-linked-config is supplied.")
     if target.harness == "codex":
-        lines.append("  Screen status in shared-daemon mode. Native hooks require --no-daemon and trust in /hooks.")
+        lines.append("  Tracked local launches select --no-daemon when supported. Native hooks require trust in /hooks.")
     else:
         lines.append("  Native hooks run after workspace trust. Screen status can use the Sentinel fallback.")
     return lines
