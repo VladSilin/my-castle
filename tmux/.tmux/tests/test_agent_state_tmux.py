@@ -282,7 +282,8 @@ class TmuxAdapterTests(unittest.TestCase):
             '  *"Pick command"*) printf "%s\\n" "$options" | grep -E "^(\\[.\\] )?claude$" ;;\n'
             '  *"Window name"*) echo tracked-window ;;\n'
             '  *"Start tmux"*) printf "%s\\n" "$options" | grep -x "${TEST_SESSION_MODE:-Clean shell}" ;;\n'
-            '  *"Session name"*) printf "%s\\n" "${TEST_SESSION_NAME-tracked-session}" ;;\n'
+            '  *"Session name"*) printf "%s\\n" "$options" > "$HOME/session-name-options"; '
+            'printf "%s\\n" "${TEST_SESSION_NAME-tracked-session}" ;;\n'
             '  *) exit 1 ;;\n'
             "esac\n"
         )
@@ -471,6 +472,11 @@ class TmuxAdapterTests(unittest.TestCase):
             pane_path = self.command(self.socket, "display-message", "-p", "-t", windows[0],
                                      "#{pane_current_path}").stdout.strip()
             self.assertEqual(Path(pane_path), project.resolve())
+            options = (self.root / "session-name-options").read_text().splitlines()
+            self.assertEqual(options[0], "Use the next available tmux name")
+            self.assertIn("Taken: [m] main", options)
+            if not arguments:
+                self.assertIn("Taken: [q] quick clean", options)
         self.assertEqual(self.shell_calls(), [])
         self.assertEqual(self.tmux.list_live(), ())
         self.send(self.socket, driver, ["env", "TEST_SESSION_NAME=", script, str(project)])

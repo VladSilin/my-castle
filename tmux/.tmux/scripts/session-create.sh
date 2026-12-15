@@ -70,8 +70,14 @@ fi
 [ "$mode" = 'Clean shell' ] || exit 0
 
 # fzf returns 1 on Enter when there is no matching row, and 130 on Escape.
-query=$(printf '%s\n' 'Use the next available tmux name' |
-  fzf --reverse --print-query --header 'Session name (optional)')
+query=$(
+  {
+    printf '%s\n' 'Use the next available tmux name'
+    while IFS= read -r taken; do
+      printf 'Taken: [%s] %s\n' "${taken:0:1}" "$taken"
+    done < <(tmux list-sessions -F '#{session_name}' 2>/dev/null)
+  } | fzf --reverse --print-query --header 'Session name (optional)'
+)
 status=$?
 [ "$status" -le 1 ] || exit 0
 name=${query%%$'\n'*}

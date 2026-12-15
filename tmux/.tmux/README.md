@@ -277,8 +277,10 @@ including the saved agent conversations. The restored sessions keep
 their saved names and directories.
 
 **Prefix → S** opens a clean shell in the current pane's directory and
-only asks for a name. **Prefix → Ctrl-R** restores the saved layout from
-inside tmux.
+only asks for a name. The name prompt highlights the first character of
+each existing session, for example `Taken: [m] main`. Enter a new name
+or leave it blank for the next automatic name. **Prefix → Ctrl-R**
+restores the saved layout from inside tmux.
 
 ### Restoring agent conversations
 
