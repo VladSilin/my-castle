@@ -54,20 +54,21 @@ if [ "${1:-}" = --clean ]; then
   shift
   dir="${1:-$PWD}"
 else
-  dir=$(pick_dir "${1:-$PWD}") || exit 0
+  dir="${1:-$PWD}"
   choices=("$mode")
   if [ -x "$resurrect/restore.sh" ]; then
     choices+=('Restore saved layout')
   fi
   mode=$(printf '%s\n' "${choices[@]}" | fzf --reverse --header 'Start tmux') || exit 0
-fi
 
-# A restored layout keeps its saved session names.
-if [ "$mode" = 'Restore saved layout' ]; then
-  restore_layout "$dir"
-  exit $?
+  # A restored layout keeps its saved directories and session names.
+  if [ "$mode" = 'Restore saved layout' ]; then
+    restore_layout "$dir"
+    exit $?
+  fi
+  [ "$mode" = 'Clean shell' ] || exit 0
+  dir=$(pick_dir "$dir") || exit 0
 fi
-[ "$mode" = 'Clean shell' ] || exit 0
 
 # fzf returns 1 on Enter when there is no matching row, and 130 on Escape.
 query=$(

@@ -522,9 +522,8 @@ class TmuxAdapterTests(unittest.TestCase):
         picker = bin_dir / "fzf"
         picker.write_text(
             '#!/bin/sh\ncat >/dev/null\ncase "$*" in\n'
-            '  *"Pick working directory"*) echo "· current dir" ;;\n'
             '  *"Start tmux"*) echo "Restore saved layout" ;;\n'
-            f'  *"Session name"*) echo asked > {shlex.quote(str(self.root / "name-prompt"))} ;;\nesac\n'
+            f'  *) echo "$*" >> {shlex.quote(str(self.root / "extra-prompts"))} ;;\nesac\n'
         )
         picker.chmod(0o755)
         calls = self.root / "restore-calls"
@@ -561,7 +560,7 @@ class TmuxAdapterTests(unittest.TestCase):
         self.assertEqual(self.command(socket, "list-sessions", "-F", "#{session_name}").stdout.splitlines(), ["work"])
         self.assertEqual(self.command(socket, "list-clients", "-F", "#{client_session}").stdout.splitlines(), ["work"])
         self.assertEqual(len(self.command(socket, "list-windows", "-t", "work").stdout.splitlines()), 2)
-        self.assertFalse((self.root / "name-prompt").exists())
+        self.assertFalse((self.root / "extra-prompts").exists())
 
     def test_attention_and_visits_across_linked_windows_and_two_attached_clients(self):
         launch = self.fake_agent(self.socket, self.tmux, self.pane, "codex")

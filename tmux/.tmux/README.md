@@ -266,11 +266,12 @@ bindings alone.
 Run bare `tmux` with the stowed zsh wrapper, or press **prefix → N**
 from tmux.
 
-1. Pick a directory. **Current directory** is preselected.
-2. Choose **Clean shell** or **Restore saved layout**. **Clean shell** is
-   preselected and opens one shell in the chosen directory.
-3. For a clean shell, enter a session name or leave it blank for tmux's
-   normal automatic name. A restore skips this step.
+1. Choose **Clean shell** or **Restore saved layout**. **Clean shell** is
+   preselected. A restore starts here and skips the remaining steps.
+2. Pick a directory for the clean shell. **Current directory** is
+   preselected.
+3. Enter a session name or leave it blank for tmux's normal automatic
+   name.
 
 Press **Enter** three times to start a normal, automatically named shell
 session in the current directory. **Restore saved layout** appears when
