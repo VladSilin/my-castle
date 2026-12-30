@@ -436,6 +436,12 @@ first client's environment, so older CLI versions and explicitly remote
 sessions use the screen path.
 [Codex daemon documentation](https://github.com/openai/codex/blob/main/codex-rs/app-server-daemon/README.md)
 
+When a tracked Codex pane shows `?`, the monitor can recover from its
+local session log if a native hook supplied the session ID. A matching
+turn completion can restore the check even when scrolling hides the
+completion line. If the editor is visible and the monitor has no active
+turn, a finished session record can clear `?` without raising a check.
+
 `agent-state-cli.py hook-config claude` prints entries for a temporary
 Claude settings file. A prompt starts a logical turn. Later callbacks
 without a turn ID request a screen check, and the screen can confirm

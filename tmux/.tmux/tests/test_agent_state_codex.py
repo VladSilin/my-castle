@@ -15,6 +15,8 @@ try:
     from agent_state.adapters.harnesses.codex import (
         CodexScreenClassifier, hook_context_is_local, hook_environment, translate_hook,
     )
+    from agent_state.adapters.harnesses.codex_rollout import CodexRolloutRecovery
+    from agent_state.adapters.screen_probe import ScreenProbe
     from agent_state.ports import LaunchKey, LaunchRegistration, ProbeRequest, ServerInstance, Viewport
     from agent_state.reducer import ObservationKind as Kind, Phase, Snapshot, reduce
 finally:
@@ -50,6 +52,56 @@ class CodexTests(unittest.TestCase):
             self.state, emitted = reduce(self.state, observation)
             effects.extend(emitted)
         return effects
+
+    def test_stale_turn_recovers_only_from_the_matching_bound_rollout(self):
+        session = "019ae04e-1111-7111-8111-111111111111"
+        turn = "019ae04e-2222-7222-8222-222222222222"
+        other_turn = "019ae04e-3333-7333-8333-333333333333"
+        editor = "› Ask Codex to do anything"
+        viewport = Viewport(100, (editor, "  Custom footer"))
+        with tempfile.TemporaryDirectory() as root:
+            sessions = Path(root)
+            directory = sessions / "2026/12/17"
+            directory.mkdir(parents=True)
+            rollout = directory / f"rollout-test-{session}.jsonl"
+            recovery = CodexRolloutRecovery(editor, sessions)
+            probe = ScreenProbe(lambda _: viewport, self.classifier, fallback=recovery)
+            state = Snapshot(phase=Phase.UNKNOWN, turn_id=turn)
+
+            def write(*events):
+                rollout.write_text("".join(
+                    json.dumps({"type": "event_msg", "payload": {
+                        "type": kind, "turn_id": key, "last_agent_message": "fixture",
+                    }}) + "\n" for kind, key in events
+                ))
+
+            write(("task_complete", turn), ("task_started", other_turn))
+            request = ProbeRequest(LAUNCH, state, session)
+            self.assertEqual(probe.sample(request)[0].kind, Kind.EVIDENCE_INCONCLUSIVE)
+            write(("task_complete", other_turn))
+            self.assertEqual(probe.sample(request)[0].kind, Kind.EVIDENCE_INCONCLUSIVE)
+            write(("task_complete", turn))
+            self.assertEqual(probe.sample(ProbeRequest(LAUNCH, state))[0].kind, Kind.EVIDENCE_INCONCLUSIVE)
+            self.assertEqual(recovery(ProbeRequest(LAUNCH, Snapshot(phase=Phase.WORKING, turn_id=turn), session),
+                                      viewport), ())
+            observed, = probe.sample(request)
+            self.assertEqual((observed.kind, observed.turn_id), (Kind.COMPLETION_CONFIRMED, turn))
+            hidden = ScreenProbe(lambda _: None, self.classifier, fallback=recovery)
+            self.assertEqual(hidden.sample(request), (observed,))
+            self.assertEqual(hidden.sample(ProbeRequest(LAUNCH, Snapshot(), session))[0].kind,
+                             Kind.EVIDENCE_INCONCLUSIVE)
+            recovered, attention = reduce(state, observed)
+            self.assertTrue(recovered.unseen_completion)
+            self.assertEqual(len(attention), 1)
+            self.assertEqual(recovery(ProbeRequest(LAUNCH, recovered, session), viewport), ())
+
+            quiet, = probe.sample(ProbeRequest(LAUNCH, Snapshot(), session))
+            self.assertEqual(quiet.kind, Kind.EDITOR_OBSERVED)
+            self.assertEqual(reduce(Snapshot(), quiet)[1], ())
+            write(("turn_aborted", turn))
+            observed, = probe.sample(request)
+            self.assertEqual(observed.kind, Kind.TURN_CANCELLED)
+            self.assertEqual(reduce(state, observed)[1], ())
 
     def test_hook_metadata_bindings_and_candidates(self):
         session = self.hook("completion", "SessionStart")

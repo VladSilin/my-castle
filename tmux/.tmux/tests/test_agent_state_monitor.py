@@ -172,6 +172,7 @@ class MonitorTests(unittest.TestCase):
         self.monitor.submit(ObservationEnvelope(KEY, session_id="new", reconcile=True))
         self.monitor.tick()
         self.assertEqual([request.snapshot for request in probe.requests], [baseline])
+        self.assertEqual(probe.requests[0].session_id, "new")
         self.assertEqual(self.monitor.probe_request(KEY).snapshot, baseline)
         self.assertEqual(self.attention.events, [])
 

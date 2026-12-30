@@ -10,6 +10,7 @@ from ...reducer import Observation, ObservationKind as Kind
 from ..screen_probe import ScreenProbe
 from ..screen_turns import ScreenReading, ScreenTurnClassifier, fingerprint, prompt_key
 from . import launch_args
+from .codex_rollout import CodexRolloutRecovery
 
 
 TURN_EVENTS = {
@@ -204,4 +205,7 @@ class CodexScreenClassifier(ScreenTurnClassifier):
 
 
 def profile(capture: Callable[[LaunchKey], Optional[Viewport]]) -> ProbeProfile:
-    return ProbeProfile(ScreenProbe(capture, CodexScreenClassifier()), interval_seconds=1)
+    return ProbeProfile(
+        ScreenProbe(capture, CodexScreenClassifier(), fallback=CodexRolloutRecovery(EDITOR)),
+        interval_seconds=1,
+    )

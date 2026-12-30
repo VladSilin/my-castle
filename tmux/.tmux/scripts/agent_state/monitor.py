@@ -82,7 +82,7 @@ class Monitor(ObservationInput):
                 break
             tracked.last_probe_at = self.clock()
             tracked.probe_requested = False
-            request = ProbeRequest(tracked.launch, tracked.snapshot)
+            request = ProbeRequest(tracked.launch, tracked.snapshot, tracked.session_id)
             self.accept_probe(request, profile.probe.sample(request))
         return True
 
@@ -139,7 +139,7 @@ class Monitor(ObservationInput):
 
     def probe_request(self, key: LaunchKey) -> Optional[ProbeRequest]:
         tracked = self._tracked.get(key)
-        return ProbeRequest(tracked.launch, tracked.snapshot) if tracked else None
+        return ProbeRequest(tracked.launch, tracked.snapshot, tracked.session_id) if tracked else None
 
     def accept_probe(self, request: ProbeRequest, observations: Sequence[Observation]) -> None:
         tracked = self._tracked.get(request.launch.key)

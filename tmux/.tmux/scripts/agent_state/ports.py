@@ -79,6 +79,7 @@ class ObservationEnvelope:
 class ProbeRequest:
     launch: LaunchRegistration
     snapshot: Snapshot
+    session_id: Optional[str] = None
 
 
 @dataclass(frozen=True)
