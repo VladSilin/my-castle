@@ -52,3 +52,4 @@ vim/.vim/.netrwhist
 /claude/.claude/skills.pre-curation-*/
 /claude/.claude/tasks/
 /claude/.claude/telemetry/
+__pycache__/
